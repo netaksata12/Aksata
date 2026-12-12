@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Input Iuran - Perumahan</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../js/auth.js" data-login="../LOGIN/login.html"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <h2>Kas Perumahan</h2>
+    <a href="../index.html" class="nav-link">Dashboard</a>
+    <a href="../WARGA/warga.html" class="nav-link">Data Warga</a>
+    <a href="input.html" class="nav-link active">Input Iuran</a>
+    <a href="hasil.html" class="nav-link">Hasil Iuran</a>
+    <a href="pengeluaran.html" class="nav-link">Pengeluaran</a>
+  </aside>
+
+  <main class="main-content">
+    <div class="header">
+      <h1>Input Iuran Warga</h1>
+      <a href="hasil.html" class="btn btn-success no-print" style="text-decoration: none;">Lihat Hasil Iuran</a>
+    </div>
+
+    <div class="card">
+      <h3 id="formTitle" class="card-title-dark">Form Input Iuran</h3>
+      <form id="iuranForm">
+        <input type="hidden" id="editTable" value="">
+        <input type="hidden" id="editIndex" value="-1">
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="pilihWarga">Pilih Warga (Opsional)</label>
+            <select id="pilihWarga"></select>
+          </div>
+          <div class="form-group">
+            <label for="noRumah">No. Rumah</label>
+            <input type="text" id="noRumah" placeholder="Contoh: A-12" required>
+          </div>
+          <div class="form-group">
+            <label for="namaWarga">Nama Warga</label>
+            <input type="text" id="namaWarga" placeholder="Nama Kepala Keluarga" required>
+          </div>
+          <div class="form-group">
+            <label for="bulanIuran">Bulan Periode</label>
+            <select id="bulanIuran" required>
+              <option value="Januari">Januari</option>
+              <option value="Februari">Februari</option>
+              <option value="Maret">Maret</option>
+              <option value="April">April</option>
+              <option value="Mei">Mei</option>
+              <option value="Juni">Juni</option>
+              <option value="Juli">Juli</option>
+              <option value="Agustus">Agustus</option>
+              <option value="September">September</option>
+              <option value="Oktober">Oktober</option>
+              <option value="November">November</option>
+              <option value="Desember">Desember</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="tahunIuran">Tahun</label>
+            <input type="number" id="tahunIuran" min="2000" max="2100" required>
+          </div>
+          <div class="form-group">
+            <label for="tanggalIuran">Tanggal Bayar</label>
+            <input type="date" id="tanggalIuran" required>
+          </div>
+          <div class="form-group">
+            <label for="statusIuran">Status</label>
+            <select id="statusIuran" required>
+              <option value="Lunas">Lunas</option>
+              <option value="Belum">Belum</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-top: 20px;">
+          <label style="display: block; font-size: 0.85rem; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
+            Pilih Jenis Iuran (Centang satu atau lebih)
+          </label>
+          <div class="checkbox-grid">
+            <label class="checkbox-card checked" for="chkKas">
+              <input type="checkbox" id="chkKas" value="kas" checked>
+              <div>
+                <span class="checkbox-card-title">Kas</span>
+                <span class="checkbox-card-desc">Iuran wajib Rp 5.000 / bulan</span>
+              </div>
+            </label>
+
+            <label class="checkbox-card" for="chkSampah">
+              <input type="checkbox" id="chkSampah" value="sampah">
+              <div>
+                <span class="checkbox-card-title">Sampah</span>
+                <span class="checkbox-card-desc">Iuran wajib Rp 25.000</span>
+              </div>
+            </label>
+
+            <label class="checkbox-card" for="chkAgustusan">
+              <input type="checkbox" id="chkAgustusan" value="agustusan">
+              <div>
+                <span class="checkbox-card-title">Kematian &amp; Agustusan</span>
+                <span class="checkbox-card-desc">Iuran wajib Rp 10.000</span>
+              </div>
+            </label>
+
+            <label class="checkbox-card" for="chkLainLain">
+              <input type="checkbox" id="chkLainLain" value="lain_lain">
+              <div>
+                <span class="checkbox-card-title">Lain-lain</span>
+                <span class="checkbox-card-desc">Nominal manual (masuk ke Kas) + keterangan</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div id="panelLainLain" class="extra-panel" style="display: none;">
+          <h4 style="font-size: 0.92rem; margin-bottom: 12px; color: var(--text-dark);">Detail Iuran Lain-lain (Masuk ke Kas)</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="nominalLainLain">Nominal Manual (Rp)</label>
+              <input type="number" id="nominalLainLain" min="1" placeholder="Contoh: 50000">
+            </div>
+            <div class="form-group">
+              <label for="keteranganLainLain">Keterangan Tambahan</label>
+              <input type="text" id="keteranganLainLain" placeholder="Contoh: Sumbangan perbaikan pos / Denda">
+            </div>
+          </div>
+        </div>
+
+        <div class="total-preview-bar">
+          <span id="rincianPreview">Dipilih: Kas (Rp 5.000)</span>
+          <strong id="totalNominalPreview">Total: Rp 5.000</strong>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap;">
+          <button type="submit" class="btn btn-primary" id="submitBtn">Simpan Iuran</button>
+          <button type="button" class="btn btn-warning" id="cancelEditBtn" style="display: none; padding: 10px 14px; font-size: 0.9rem;">Batal</button>
+        </div>
+      </form>
+      <p id="iuranFormFeedback" style="display: none; margin-top: 14px; font-size: 0.9rem; color: #166534; font-weight: 600;"></p>
+    </div>
+  </main>
+
+  <script src="../js/nav.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/kas-shared.js"></script>
+  <script src="../js/input-iuran.js"></script>
+</body>
+</html>

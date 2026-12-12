@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hasil Iuran - Perumahan</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../js/auth.js" data-login="../LOGIN/login.html"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <h2>Kas Perumahan</h2>
+    <a href="../index.html" class="nav-link">Dashboard</a>
+    <a href="../WARGA/warga.html" class="nav-link">Data Warga</a>
+    <a href="input.html" class="nav-link">Input Iuran</a>
+    <a href="hasil.html" class="nav-link active">Hasil Iuran</a>
+    <a href="pengeluaran.html" class="nav-link">Pengeluaran</a>
+  </aside>
+
+  <main class="main-content">
+    <div class="header">
+      <h1 id="pageHeaderTitle">Hasil Iuran - Kas</h1>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="input.html" class="btn btn-primary no-print" style="text-decoration: none;">+ Input Iuran</a>
+        <button onclick="window.print()" class="btn btn-success no-print">Cetak / Simpan PDF</button>
+      </div>
+    </div>
+
+    <!-- Pilihan Jenis Hasil -->
+    <div class="tab-pills no-print" role="tablist" aria-label="Pilihan Kategori Hasil Iuran">
+      <button type="button" class="tab-pill active" data-jenis="kas">Kas</button>
+      <button type="button" class="tab-pill" data-jenis="sampah">Sampah</button>
+      <button type="button" class="tab-pill" data-jenis="agustusan">Kematian &amp; Agustusan</button>
+      <button type="button" class="tab-pill" data-jenis="semua">Semua Iuran</button>
+    </div>
+
+    <div class="grid-cards">
+      <div class="card" style="margin-bottom: 0;">
+        <h3 id="judulPerBulan">Rekap Per Bulan</h3>
+        <div class="stat-breakdown">
+          <div class="stat-row">
+            <span>Pemasukan</span>
+            <span id="pemasukanPerBulan" class="text-success">Rp 0</span>
+          </div>
+          <div class="stat-row">
+            <span>Pengeluaran</span>
+            <span id="pengeluaranPerBulan" class="text-danger">Rp 0</span>
+          </div>
+          <div class="stat-row" style="border-top: 1px solid var(--border); padding-top: 6px;">
+            <span><strong>Selisih Bulan</strong></span>
+            <span id="selisihPerBulan"><strong>Rp 0</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 0;">
+        <h3 id="judulPerTahun">Rekap Per Tahun</h3>
+        <div class="stat-breakdown">
+          <div class="stat-row">
+            <span>Pemasukan</span>
+            <span id="pemasukanPerTahun" class="text-success">Rp 0</span>
+          </div>
+          <div class="stat-row">
+            <span>Pengeluaran</span>
+            <span id="pengeluaranPerTahun" class="text-danger">Rp 0</span>
+          </div>
+          <div class="stat-row" style="border-top: 1px solid var(--border); padding-top: 6px;">
+            <span><strong>Selisih Tahun</strong></span>
+            <span id="selisihPerTahun"><strong>Rp 0</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 0;">
+        <h3 id="judulTotalAnggaran">Total Anggaran (Keseluruhan)</h3>
+        <div class="amount" id="totalAnggaran">Rp 0</div>
+        <p id="detailAnggaran" class="text-muted-sm">Pemasukan: Rp 0 | Pengeluaran: Rp 0</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h3 id="judulTabelHasil" class="card-title-dark" style="margin-bottom: 6px !important;">
+            Laporan Hasil Iuran
+          </h3>
+          <span id="ringkasanHasil" class="summary-pill">Lunas: 0 | Belum: 0</span>
+        </div>
+
+        <div class="filter-group no-print">
+          <div class="form-group" style="min-width: 190px;">
+            <input type="text" id="cariHasil" placeholder="Cari No. Rumah / Nama / Ket..." aria-label="Cari Hasil Iuran">
+          </div>
+          <div class="form-group" style="min-width: 170px;">
+            <select id="filterBulan" aria-label="Filter Bulan">
+              <option value="Januari">Januari</option>
+              <option value="Februari">Februari</option>
+              <option value="Maret">Maret</option>
+              <option value="April">April</option>
+              <option value="Mei">Mei</option>
+              <option value="Juni">Juni</option>
+              <option value="Juli">Juli</option>
+              <option value="Agustus">Agustus</option>
+              <option value="September">September</option>
+              <option value="Oktober">Oktober</option>
+              <option value="November">November</option>
+              <option value="Desember">Desember</option>
+              <option value="Semua">Semua Bulan</option>
+            </select>
+          </div>
+          <div class="form-group" style="min-width: 140px;">
+            <select id="filterTahun" aria-label="Filter Tahun"></select>
+          </div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>No. Rumah</th>
+            <th>Nama</th>
+            <th>Jenis / Keterangan</th>
+            <th>Bulan</th>
+            <th>Tahun</th>
+            <th>Tanggal</th>
+            <th>Nominal</th>
+            <th>Status</th>
+            <th class="no-print">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="hasilTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 id="judulRekapBulanan" class="card-title-dark" style="margin-bottom: 8px !important;">
+        Rekap Pemasukan &amp; Pengeluaran Per Bulan
+      </h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Bulan</th>
+            <th>Transaksi Lunas</th>
+            <th>Total Pemasukan</th>
+            <th>Total Pengeluaran</th>
+            <th>Saldo Bulan</th>
+          </tr>
+        </thead>
+        <tbody id="rekapBulananBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="../js/nav.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/kas-shared.js"></script>
+  <script src="../js/hasil-iuran.js"></script>
+</body>
+</html>

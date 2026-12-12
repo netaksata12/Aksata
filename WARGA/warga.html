@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Warga - Perumahan</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../js/auth.js" data-login="../LOGIN/login.html"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <h2>Kas Perumahan</h2>
+    <a href="../index.html" class="nav-link">Dashboard</a>
+    <a href="warga.html" class="nav-link active">Data Warga</a>
+    <a href="../IURAN/input.html" class="nav-link">Input Iuran</a>
+    <a href="../IURAN/hasil.html" class="nav-link">Hasil Iuran</a>
+    <a href="../IURAN/pengeluaran.html" class="nav-link">Pengeluaran</a>
+  </aside>
+
+  <main class="main-content">
+    <div class="header">
+      <h1>Master Data Warga</h1>
+      <button onclick="window.print()" class="btn btn-success no-print">Cetak / Simpan PDF</button>
+    </div>
+
+    <div class="card no-print">
+      <h3 id="formTitle" class="card-title-dark">Input Data Warga</h3>
+      <form id="wargaForm" class="form-grid">
+        <input type="hidden" id="editIndex" value="-1">
+        <div class="form-group">
+          <label for="noRumah">No. Rumah</label>
+          <input type="text" id="noRumah" placeholder="Contoh: A-12" required>
+        </div>
+        <div class="form-group">
+          <label for="namaWarga">Nama Warga</label>
+          <input type="text" id="namaWarga" placeholder="Nama Kepala Keluarga" required>
+        </div>
+        <div class="form-group">
+          <label for="noHp">No. HP / WhatsApp</label>
+          <input type="tel" id="noHp" placeholder="Contoh: 081234567890">
+        </div>
+        <div class="form-group">
+          <label for="statusHunian">Status Hunian</label>
+          <select id="statusHunian" required>
+            <option value="Tetap">Tetap</option>
+            <option value="Kontrak">Kontrak</option>
+            <option value="Kosong">Kosong</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" class="btn btn-primary" id="submitBtn">Simpan Warga</button>
+          <button type="button" class="btn btn-warning" id="cancelEditBtn" style="display: none; padding: 10px 14px; font-size: 0.9rem;">Batal</button>
+        </div>
+      </form>
+      <p id="wargaFormFeedback" style="display: none; margin-top: 12px; font-size: 0.9rem; color: #166534; font-weight: 600;"></p>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h3 class="card-title-dark" style="margin-bottom: 6px !important;">Daftar Warga Perumahan</h3>
+          <span id="ringkasanWarga" class="summary-pill">Total: 0 Warga</span>
+        </div>
+
+        <div class="filter-group no-print">
+          <div class="form-group" style="min-width: 190px;">
+            <input type="text" id="cariWarga" placeholder="Cari No. Rumah / Nama..." aria-label="Cari Warga">
+          </div>
+          <div class="form-group" style="min-width: 150px;">
+            <select id="filterStatus" aria-label="Filter Status Hunian">
+              <option value="Semua">Semua Status</option>
+              <option value="Tetap">Tetap</option>
+              <option value="Kontrak">Kontrak</option>
+              <option value="Kosong">Kosong</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>No. Rumah</th>
+            <th>Nama Warga</th>
+            <th>No. HP / WA</th>
+            <th>Status Hunian</th>
+            <th class="no-print">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="wargaTableBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="../js/nav.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/kas-shared.js"></script>
+  <script src="../js/warga.js"></script>
+</body>
+</html>

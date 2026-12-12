@@ -1,0 +1,395 @@
+const IURAN_KAS_PASTI = 5000;
+const IURAN_SAMPAH_PASTI = 25000;
+const IURAN_AGUSTUSAN_PASTI = 10000;
+
+const daftarBulan = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+const sekarang = new Date();
+const bulanSekarang = daftarBulan[sekarang.getMonth()];
+const tahunSekarang = sekarang.getFullYear();
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatRupiah(nominal) {
+  return `Rp ${Number(nominal || 0).toLocaleString('id-ID')}`;
+}
+
+function getTodayIsoDate() {
+  const y = sekarang.getFullYear();
+  const m = String(sekarang.getMonth() + 1).padStart(2, '0');
+  const d = String(sekarang.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getKasYear(item) {
+  return String(item.tahun || tahunSekarang);
+}
+
+function getKasNominal(item) {
+  return Number(item.nominal ?? IURAN_KAS_PASTI);
+}
+
+function getSampahNominal(item) {
+  return Number(item.nominal ?? IURAN_SAMPAH_PASTI);
+}
+
+function getAgustusanNominal(item) {
+  return Number(item.nominal ?? IURAN_AGUSTUSAN_PASTI);
+}
+
+function getBulanTahunFromDate(dateStr) {
+  if (!dateStr || !dateStr.includes('-')) {
+    return { bulan: bulanSekarang, tahun: String(tahunSekarang) };
+  }
+  const [tahunPart, bulanPart] = dateStr.split('-');
+  const bulanIndex = Number(bulanPart) - 1;
+  return {
+    bulan: daftarBulan[bulanIndex] || bulanSekarang,
+    tahun: tahunPart || String(tahunSekarang)
+  };
+}
+
+function getPengeluaranYear(item) {
+  return getBulanTahunFromDate(item.tanggal).tahun;
+}
+
+function formatTanggalId(dateStr) {
+  if (!dateStr || !dateStr.includes('-')) return '-';
+  const [tahun, bulan, tanggal] = dateStr.split('-');
+  return `${tanggal}/${bulan}/${tahun}`;
+}
+
+function formatJudulPeriode(prefix, bulan, tahun) {
+  if (bulan === 'Semua' && tahun === 'Semua') {
+    return `${prefix}: Semua Bulan & Semua Tahun`;
+  }
+  if (bulan === 'Semua') {
+    return `${prefix}: Semua Bulan (${tahun})`;
+  }
+  if (tahun === 'Semua') {
+    return `${prefix}: ${bulan} (Semua Tahun)`;
+  }
+  return `${prefix}: ${bulan} ${tahun}`;
+}
+
+function populateYearFilter(selectEl, items, getYearFn, preferredValue) {
+  const previousValue = preferredValue ?? selectEl.value ?? String(tahunSekarang);
+  const yearSet = new Set([String(tahunSekarang)]);
+
+  items.forEach((item) => {
+    const y = String(getYearFn(item) || '').trim();
+    if (y) yearSet.add(y);
+  });
+
+  const sortedYears = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+
+  selectEl.innerHTML = '';
+  sortedYears.forEach((year) => {
+    const opt = document.createElement('option');
+    opt.value = year;
+    opt.textContent = year;
+    selectEl.appendChild(opt);
+  });
+
+  const allOpt = document.createElement('option');
+  allOpt.value = 'Semua';
+  allOpt.textContent = 'Semua Tahun';
+  selectEl.appendChild(allOpt);
+
+  if (previousValue === 'Semua' || sortedYears.includes(previousValue)) {
+    selectEl.value = previousValue;
+  } else {
+    selectEl.value = String(tahunSekarang);
+  }
+}
+
+function initWargaAutofill(selectId = 'pilihWarga', noRumahId = 'noRumah', namaWargaId = 'namaWarga') {
+  const selectEl = document.getElementById(selectId);
+  const noRumahEl = document.getElementById(noRumahId);
+  const namaWargaEl = document.getElementById(namaWargaId);
+  if (!noRumahEl || !namaWargaEl) return;
+
+  const dataWarga = (JSON.parse(localStorage.getItem('data_warga')) || [])
+    .slice()
+    .sort((a, b) => (a.noRumah || '').localeCompare(b.noRumah || '', 'id', { numeric: true }));
+
+  window._wargaAutofillData = dataWarga;
+
+  if (selectEl) {
+    const prevSelected = selectEl.value;
+    selectEl.innerHTML = '';
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = dataWarga.length > 0
+      ? '-- Pilih Warga Terdaftar --'
+      : '-- Belum Ada Data Warga (Isi Manual) --';
+    selectEl.appendChild(defaultOpt);
+
+    dataWarga.forEach((w, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `${w.noRumah} - ${w.nama}`;
+      selectEl.appendChild(opt);
+    });
+    if (prevSelected && dataWarga[Number(prevSelected)]) {
+      selectEl.value = prevSelected;
+    }
+
+    if (!selectEl.dataset.wargaBound) {
+      selectEl.dataset.wargaBound = 'true';
+      selectEl.addEventListener('change', () => {
+        if (selectEl.value === '') return;
+        const list = window._wargaAutofillData || [];
+        const warga = list[Number(selectEl.value)];
+        if (!warga) return;
+        noRumahEl.value = warga.noRumah;
+        namaWargaEl.value = warga.nama;
+      });
+    }
+  }
+
+  let datalist = document.getElementById('wargaDatalist');
+  if (!datalist) {
+    datalist = document.createElement('datalist');
+    datalist.id = 'wargaDatalist';
+    document.body.appendChild(datalist);
+  }
+  datalist.innerHTML = '';
+  dataWarga.forEach((w) => {
+    const opt = document.createElement('option');
+    opt.value = w.noRumah;
+    opt.label = w.nama;
+    datalist.appendChild(opt);
+  });
+  noRumahEl.setAttribute('list', 'wargaDatalist');
+
+  if (!noRumahEl.dataset.wargaBound) {
+    noRumahEl.dataset.wargaBound = 'true';
+    noRumahEl.addEventListener('input', () => {
+      const val = noRumahEl.value.trim().toLowerCase();
+      const list = window._wargaAutofillData || [];
+      const match = list.find((w) => (w.noRumah || '').trim().toLowerCase() === val);
+      if (match) {
+        namaWargaEl.value = match.nama;
+      }
+    });
+  }
+}
+
+function isMonthEnded(tahun, bulanName) {
+  const bulanIdx = daftarBulan.indexOf(bulanName);
+  const y = Number(tahun);
+  if (bulanIdx === -1 || !y) return false;
+
+  const now = new Date();
+  const cy = now.getFullYear();
+  const cm = now.getMonth();
+  const cd = now.getDate();
+  const lastDay = new Date(cy, cm + 1, 0).getDate();
+
+  if (y < cy) return true;
+  if (y === cy && bulanIdx < cm) return true;
+  if (y === cy && bulanIdx === cm && cd === lastDay) return true;
+  return false;
+}
+
+function getEndOfMonthIsoDate(tahun, bulanName) {
+  const bulanIdx = daftarBulan.indexOf(bulanName);
+  const y = Number(tahun);
+  const lastDay = new Date(y, bulanIdx + 1, 0).getDate();
+  return `${y}-${String(bulanIdx + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+}
+
+function getLatestEndedMonthPeriod() {
+  const now = new Date();
+  const cy = now.getFullYear();
+  const cm = now.getMonth();
+  const cd = now.getDate();
+  const lastDay = new Date(cy, cm + 1, 0).getDate();
+
+  if (cd === lastDay) {
+    return { bulan: daftarBulan[cm], tahun: String(cy) };
+  }
+  if (cm === 0) {
+    return { bulan: 'Desember', tahun: String(cy - 1) };
+  }
+  return { bulan: daftarBulan[cm - 1], tahun: String(cy) };
+}
+
+function normalizeOwnerName(nama) {
+  return String(nama || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function getOwnerOrHouseKey(item) {
+  const owner = normalizeOwnerName(item && item.nama);
+  if (owner) return `owner:${owner}`;
+  return `house:${String((item && item.noRumah) || '').trim().toLowerCase()}`;
+}
+
+function getUniqueBillableWarga(rawWargaList) {
+  const active = (rawWargaList || []).filter((w) => w && w.noRumah && w.status !== 'Kosong');
+  const map = new Map();
+  active.forEach((w) => {
+    const key = getOwnerOrHouseKey(w);
+    const rumahTrim = String(w.noRumah || '').trim();
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        noRumah: rumahTrim,
+        houses: [rumahTrim],
+        nama: String(w.nama || '').trim(),
+        status: w.status
+      });
+    } else {
+      const existing = map.get(key);
+      if (!existing.houses.some((h) => h.toLowerCase() === rumahTrim.toLowerCase())) {
+        existing.houses.push(rumahTrim);
+        existing.noRumah = existing.houses.join(', ');
+      }
+    }
+  });
+  return Array.from(map.values());
+}
+
+function isSameOwnerOrHouse(item, targetWarga) {
+  const targetOwner = normalizeOwnerName(targetWarga && targetWarga.nama);
+  const itemOwner = normalizeOwnerName(item && item.nama);
+  if (targetOwner && itemOwner && targetOwner === itemOwner) {
+    return true;
+  }
+  const itemRumah = String((item && item.noRumah) || '').trim().toLowerCase();
+  const houses = (targetWarga && targetWarga.houses) || [String((targetWarga && targetWarga.noRumah) || '').trim()];
+  return houses.some((h) => h.toLowerCase() === itemRumah)
+    || itemRumah === String((targetWarga && targetWarga.noRumah) || '').trim().toLowerCase();
+}
+
+function autoMarkUnpaidForPeriod(bulan, tahun, targetTables = ['kas', 'sampah', 'agustusan']) {
+  if (!bulan || bulan === 'Semua' || !tahun || tahun === 'Semua') {
+    return { kasAdded: 0, sampahAdded: 0, agustusanAdded: 0 };
+  }
+  if (Number(tahun) < tahunSekarang - 1 || !isMonthEnded(tahun, bulan)) {
+    return { kasAdded: 0, sampahAdded: 0, agustusanAdded: 0 };
+  }
+
+  const rawWarga = JSON.parse(localStorage.getItem('data_warga')) || [];
+  const dataWarga = getUniqueBillableWarga(rawWarga);
+
+  if (dataWarga.length === 0) {
+    return { kasAdded: 0, sampahAdded: 0, agustusanAdded: 0 };
+  }
+
+  const tahunStr = String(tahun);
+  const endDateStr = getEndOfMonthIsoDate(tahunStr, bulan);
+  let kasAdded = 0;
+  let sampahAdded = 0;
+  let agustusanAdded = 0;
+
+  if (targetTables.includes('kas')) {
+    const dataKas = JSON.parse(localStorage.getItem('data_kas')) || [];
+    dataWarga.forEach((w) => {
+      const exists = dataKas.some(
+        (item) => isSameOwnerOrHouse(item, w)
+          && item.bulan === bulan
+          && String(item.tahun || tahunSekarang) === tahunStr
+          && (item.jenis || 'kas') === 'kas'
+      );
+      if (!exists) {
+        dataKas.push({
+          noRumah: w.noRumah,
+          nama: w.nama,
+          bulan,
+          tahun: tahunStr,
+          tanggal: endDateStr,
+          nominal: IURAN_KAS_PASTI,
+          status: 'Belum',
+          jenis: 'kas',
+          keterangan: 'Iuran Kas Wajib'
+        });
+        kasAdded += 1;
+      }
+    });
+    if (kasAdded > 0) {
+      if (window.AppDB) {
+        window.AppDB.saveTable('data_kas', dataKas);
+      } else {
+        localStorage.setItem('data_kas', JSON.stringify(dataKas));
+      }
+    }
+  }
+
+  if (targetTables.includes('sampah')) {
+    const dataSampah = JSON.parse(localStorage.getItem('data_sampah') || localStorage.getItem('data_kematian') || '[]');
+    dataWarga.forEach((w) => {
+      const exists = dataSampah.some((item) => {
+        const period = getBulanTahunFromDate(item.tanggal);
+        return isSameOwnerOrHouse(item, w)
+          && period.bulan === bulan
+          && period.tahun === tahunStr;
+      });
+      if (!exists) {
+        dataSampah.push({
+          noRumah: w.noRumah,
+          nama: w.nama,
+          nominal: IURAN_SAMPAH_PASTI,
+          tanggal: endDateStr,
+          status: 'Belum'
+        });
+        sampahAdded += 1;
+      }
+    });
+    if (sampahAdded > 0) {
+      if (window.AppDB) {
+        window.AppDB.saveTable('data_sampah', dataSampah);
+      } else {
+        localStorage.setItem('data_sampah', JSON.stringify(dataSampah));
+      }
+    }
+  }
+
+  if (targetTables.includes('agustusan')) {
+    const dataAgustusan = JSON.parse(localStorage.getItem('data_agustusan')) || [];
+    dataWarga.forEach((w) => {
+      const exists = dataAgustusan.some((item) => {
+        const tgl = item.tanggal || (item.tahun ? `${item.tahun}-08-17` : '');
+        const period = getBulanTahunFromDate(tgl);
+        return isSameOwnerOrHouse(item, w)
+          && period.bulan === bulan
+          && period.tahun === tahunStr;
+      });
+      if (!exists) {
+        dataAgustusan.push({
+          noRumah: w.noRumah,
+          nama: w.nama,
+          nominal: IURAN_AGUSTUSAN_PASTI,
+          tanggal: endDateStr,
+          status: 'Belum'
+        });
+        agustusanAdded += 1;
+      }
+    });
+    if (agustusanAdded > 0) {
+      if (window.AppDB) {
+        window.AppDB.saveTable('data_agustusan', dataAgustusan);
+      } else {
+        localStorage.setItem('data_agustusan', JSON.stringify(dataAgustusan));
+      }
+    }
+  }
+
+  return { kasAdded, sampahAdded, agustusanAdded };
+}
+
+function autoMarkLatestEndedMonth(targetTables = ['kas', 'sampah', 'agustusan']) {
+  const latest = getLatestEndedMonthPeriod();
+  return autoMarkUnpaidForPeriod(latest.bulan, latest.tahun, targetTables);
+}

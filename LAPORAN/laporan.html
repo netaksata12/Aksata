@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laporan Keuangan Perumahan</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body class="report-page">
+  <main class="report-container">
+    <header class="report-banner">
+      <div>
+        <h1>Laporan Keuangan Kas Perumahan</h1>
+        <p id="reportSubtitle">Transparansi pemasukan, pengeluaran, dan saldo kas warga</p>
+      </div>
+      <div class="report-actions no-print">
+        <span id="dbSyncBadge" class="db-sync-badge">DB: Lokal</span>
+        <button type="button" onclick="window.print()" class="btn btn-primary">Cetak / Simpan PDF</button>
+        <a href="../LOGIN/login.html" id="backNavLink" class="btn btn-success" style="text-decoration: none;">Halaman Login</a>
+      </div>
+    </header>
+
+    <div class="print-only-meta" id="printMeta"></div>
+
+    <!-- Filter Tahun Laporan -->
+    <div class="card no-print" style="padding: 14px 20px; margin-bottom: 18px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <span style="font-weight: 700; font-size: 0.94rem;">Periode Laporan Keuangan</span>
+        <div class="filter-group">
+          <div class="form-group" style="min-width: 160px;">
+            <select id="filterTahunLaporan" aria-label="Filter Tahun Laporan"></select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 Ringkasan Utama dari Dashboard -->
+    <div class="grid-cards">
+      <div class="card">
+        <h3>Total Kas</h3>
+        <div class="amount" id="lapTotalKas">Rp 0</div>
+        <p class="text-muted-sm" id="lapDetailKas">0 Transaksi Lunas</p>
+      </div>
+      <div class="card">
+        <h3>Pengeluaran Kas</h3>
+        <div class="amount" id="lapPengeluaranKas">Rp 0</div>
+        <p class="text-muted-sm" id="lapDetailPengeluaran">Total seluruh pengeluaran kas</p>
+      </div>
+      <div class="card">
+        <h3>Total Iuran Sampah</h3>
+        <div class="amount" id="lapTotalSampah">Rp 0</div>
+        <p class="text-muted-sm" id="lapDetailSampah">Saldo: Rp 0</p>
+      </div>
+      <div class="card">
+        <h3>Kematian &amp; Agustusan</h3>
+        <div class="amount" id="lapTotalAgustusan">Rp 0</div>
+        <p class="text-muted-sm" id="lapDetailAgustusan">Saldo: Rp 0</p>
+      </div>
+    </div>
+
+    <!-- Saldo Gabungan & Ringkasan Warga -->
+    <div class="grid-2" style="margin-top: 22px;">
+      <div class="card">
+        <h3 class="card-title-dark">Saldo Anggaran Keseluruhan</h3>
+        <div class="stat-breakdown">
+          <div class="stat-row">
+            <span>Anggaran Kas Bulanan</span>
+            <span id="lapSaldoKasTotal" class="text-success">Rp 0</span>
+          </div>
+          <div class="stat-row">
+            <span>Anggaran Iuran Sampah</span>
+            <span id="lapSaldoSampahTotal" class="text-success">Rp 0</span>
+          </div>
+          <div class="stat-row">
+            <span>Anggaran Kematian &amp; Agustusan</span>
+            <span id="lapSaldoAgustusanTotal" class="text-success">Rp 0</span>
+          </div>
+          <div class="stat-row" style="border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px;">
+            <span><strong>Total Saldo Gabungan</strong></span>
+            <span id="lapTotalSaldoGabungan"><strong>Rp 0</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="info-box">
+          <div class="info-emblem" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 10.5L12 3l9 7.5V21H3V10.5z"/>
+              <path d="M9 21v-6h6v6"/>
+            </svg>
+          </div>
+          <div style="flex: 1;">
+            <h3 class="card-title-dark" style="margin-bottom: 4px !important;">Ringkasan Perumahan</h3>
+            <div class="info-meta-grid">
+              <div>
+                <span class="info-meta-label">Tahun Laporan</span>
+                <span class="info-meta-value" id="lapTahunInfo">2026</span>
+              </div>
+              <div>
+                <span class="info-meta-label">Warga Terdaftar</span>
+                <span class="info-meta-value" id="lapWargaInfo">0 Warga</span>
+              </div>
+              <div>
+                <span class="info-meta-label">Total Transaksi Masuk</span>
+                <span class="info-meta-value" id="lapTransaksiInfo">0 Data</span>
+              </div>
+              <div>
+                <span class="info-meta-label">Tanggal Laporan</span>
+                <span class="info-meta-value" id="lapTanggalCetak">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rekap Keuangan Per Bulan -->
+    <div class="card">
+      <h3 id="judulRekapLaporan" class="card-title-dark" style="margin-bottom: 8px !important;">
+        Rekap Pemasukan &amp; Pengeluaran Per Bulan
+      </h3>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Bulan</th>
+              <th>Warga Lunas Kas</th>
+              <th>Pemasukan Total</th>
+              <th>Pengeluaran Total</th>
+              <th>Saldo Bulan</th>
+            </tr>
+          </thead>
+          <tbody id="lapRekapBulananBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Rincian Pengeluaran -->
+    <div class="card">
+      <h3 id="judulRincianPengeluaran" class="card-title-dark" style="margin-bottom: 8px !important;">
+        Rincian Pengeluaran Dana Perumahan
+      </h3>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Sumber Dana</th>
+              <th>Tanggal</th>
+              <th>Kategori</th>
+              <th>Keterangan</th>
+              <th>Nominal</th>
+            </tr>
+          </thead>
+          <tbody id="lapPengeluaranBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/kas-shared.js"></script>
+  <script src="../js/laporan-keuangan.js"></script>
+</body>
+</html>

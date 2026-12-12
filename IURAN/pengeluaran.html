@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pengeluaran - Perumahan</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../js/auth.js" data-login="../LOGIN/login.html"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <h2>Kas Perumahan</h2>
+    <a href="../index.html" class="nav-link">Dashboard</a>
+    <a href="../WARGA/warga.html" class="nav-link">Data Warga</a>
+    <a href="input.html" class="nav-link">Input Iuran</a>
+    <a href="hasil.html" class="nav-link">Hasil Iuran</a>
+    <a href="pengeluaran.html" class="nav-link active">Pengeluaran</a>
+  </aside>
+
+  <main class="main-content">
+    <div class="header">
+      <h1>Pengeluaran Keuangan Perumahan</h1>
+      <button onclick="window.print()" class="btn btn-success no-print">Cetak / Simpan PDF</button>
+    </div>
+
+    <div class="card no-print">
+      <h3 id="formPengeluaranTitle" class="card-title-dark">Input Pengeluaran</h3>
+      <form id="pengeluaranForm">
+        <input type="hidden" id="editTableKey" value="">
+        <input type="hidden" id="editPengeluaranIndex" value="-1">
+
+        <div style="margin-bottom: 16px;">
+          <label style="display: block; font-size: 0.85rem; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
+            Pilih Sumber Dana Pengeluaran (Centang satu atau lebih)
+          </label>
+          <div class="checkbox-grid">
+            <label class="checkbox-card checked" for="chkPengKas">
+              <input type="checkbox" id="chkPengKas" value="data_pengeluaran" checked>
+              <div>
+                <span class="checkbox-card-title">Kas</span>
+                <span class="checkbox-card-desc">Dana Kas Bulanan Perumahan</span>
+              </div>
+            </label>
+
+            <label class="checkbox-card" for="chkPengSampah">
+              <input type="checkbox" id="chkPengSampah" value="data_pengeluaran_sampah">
+              <div>
+                <span class="checkbox-card-title">Sampah</span>
+                <span class="checkbox-card-desc">Dana Iuran Sampah &amp; Kebersihan</span>
+              </div>
+            </label>
+
+            <label class="checkbox-card" for="chkPengAgustusan">
+              <input type="checkbox" id="chkPengAgustusan" value="data_pengeluaran_agustusan">
+              <div>
+                <span class="checkbox-card-title">Kematian &amp; Agustusan</span>
+                <span class="checkbox-card-desc">Dana Sosial Kematian &amp; Agustusan</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="tanggalPengeluaran">Tanggal</label>
+            <input type="date" id="tanggalPengeluaran" required>
+          </div>
+          <div class="form-group">
+            <label for="kategoriPengeluaran">Kategori</label>
+            <select id="kategoriPengeluaran" required>
+              <option value="Kebersihan">Kebersihan</option>
+              <option value="Keamanan">Keamanan</option>
+              <option value="Petugas / Honor">Petugas / Honor</option>
+              <option value="Perbaikan Fasilitas">Perbaikan Fasilitas</option>
+              <option value="Listrik & Air">Listrik &amp; Air</option>
+              <option value="Sosial / Kematian">Sosial / Kematian</option>
+              <option value="Acara & Lomba">Acara &amp; Lomba</option>
+              <option value="Operasional / Rapat">Operasional / Rapat</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="keteranganPengeluaran">Keterangan</label>
+            <input type="text" id="keteranganPengeluaran" placeholder="Contoh: Beli lampu jalan / Honor petugas" required>
+          </div>
+          <div class="form-group">
+            <label for="nominalPengeluaran">Nominal (Rp)</label>
+            <input type="number" id="nominalPengeluaran" min="1" placeholder="50000" required>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn btn-primary" id="submitPengeluaranBtn">Simpan Pengeluaran</button>
+            <button type="button" class="btn btn-warning" id="cancelPengeluaranBtn" style="display: none; padding: 10px 14px; font-size: 0.9rem;">Batal</button>
+          </div>
+        </div>
+      </form>
+      <p id="pengeluaranFeedback" style="display: none; margin-top: 12px; font-size: 0.9rem; color: #166534; font-weight: 600;"></p>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h3 id="judulTabelPengeluaran" class="card-title-dark" style="margin-bottom: 6px !important;">
+            Laporan Pengeluaran
+          </h3>
+          <span id="totalPengeluaranPeriode" class="summary-pill expense">Total: Rp 0</span>
+        </div>
+
+        <div class="filter-group no-print">
+          <div class="form-group" style="min-width: 185px;">
+            <select id="filterSumberPengeluaran" aria-label="Filter Sumber Pengeluaran">
+              <option value="Semua">Semua Sumber</option>
+              <option value="data_pengeluaran">Kas</option>
+              <option value="data_pengeluaran_sampah">Sampah</option>
+              <option value="data_pengeluaran_agustusan">Kematian &amp; Agustusan</option>
+            </select>
+          </div>
+          <div class="form-group" style="min-width: 165px;">
+            <select id="filterBulanPengeluaran" aria-label="Filter Bulan Pengeluaran">
+              <option value="Januari">Januari</option>
+              <option value="Februari">Februari</option>
+              <option value="Maret">Maret</option>
+              <option value="April">April</option>
+              <option value="Mei">Mei</option>
+              <option value="Juni">Juni</option>
+              <option value="Juli">Juli</option>
+              <option value="Agustus">Agustus</option>
+              <option value="September">September</option>
+              <option value="Oktober">Oktober</option>
+              <option value="November">November</option>
+              <option value="Desember">Desember</option>
+              <option value="Semua">Semua Bulan</option>
+            </select>
+          </div>
+          <div class="form-group" style="min-width: 135px;">
+            <select id="filterTahunPengeluaran" aria-label="Filter Tahun Pengeluaran"></select>
+          </div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Sumber</th>
+            <th>Tanggal</th>
+            <th>Kategori</th>
+            <th>Keterangan</th>
+            <th>Nominal</th>
+            <th class="no-print">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="pengeluaranTableBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="../js/nav.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/kas-shared.js"></script>
+  <script src="../js/pengeluaran-iuran.js"></script>
+</body>
+</html>
