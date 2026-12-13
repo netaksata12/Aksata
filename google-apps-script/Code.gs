@@ -60,6 +60,31 @@ function getOrCreateSheet(ss, tableKey) {
   return sheet;
 }
 
+const HOUSE_SORTED_TABLES = {
+  data_warga: true,
+  data_kas: true,
+  data_sampah: true,
+  data_agustusan: true
+};
+
+function compareNoRumah(a, b) {
+  return String(a || '').trim().localeCompare(String(b || '').trim(), 'id', {
+    numeric: true,
+    sensitivity: 'base'
+  });
+}
+
+function sortRowsForTable(tableKey, rows) {
+  if (!Array.isArray(rows) || !HOUSE_SORTED_TABLES[tableKey]) {
+    return rows || [];
+  }
+  return rows.slice().sort(function (a, b) {
+    var cmp = compareNoRumah(a && a.noRumah, b && b.noRumah);
+    if (cmp !== 0) return cmp;
+    return String((a && a.tanggal) || '').localeCompare(String((b && b.tanggal) || ''));
+  });
+}
+
 function readTable(ss, tableKey) {
   const schema = TABLE_SCHEMAS[tableKey];
   const sheet = getOrCreateSheet(ss, tableKey);
@@ -67,7 +92,7 @@ function readTable(ss, tableKey) {
   if (lastRow <= 1) return [];
 
   const values = sheet.getRange(2, 1, lastRow - 1, schema.columns.length).getDisplayValues();
-  return values
+  const parsed = values
     .filter((row) => row.some((cell) => String(cell).trim() !== ''))
     .map((row) => {
       const obj = {};
@@ -77,21 +102,23 @@ function readTable(ss, tableKey) {
       });
       return obj;
     });
+  return sortRowsForTable(tableKey, parsed);
 }
 
 function writeTable(ss, tableKey, rows) {
   const schema = TABLE_SCHEMAS[tableKey];
   const sheet = getOrCreateSheet(ss, tableKey);
+  const sortedRows = sortRowsForTable(tableKey, rows);
 
   sheet.clearContents();
   sheet.getRange(1, 1, 1, schema.columns.length).setValues([schema.columns]);
   sheet.getRange(1, 1, 1, schema.columns.length).setFontWeight('bold');
 
-  if (!Array.isArray(rows) || rows.length === 0) {
+  if (!Array.isArray(sortedRows) || sortedRows.length === 0) {
     return;
   }
 
-  const matrix = rows.map((item) =>
+  const matrix = sortedRows.map((item) =>
     schema.columns.map((col) => {
       const val = item && item[col] !== undefined && item[col] !== null ? item[col] : '';
       return NUMERIC_COLUMNS[col] ? Number(val || 0) : String(val);

@@ -43,7 +43,7 @@ function renderWargaTable() {
       const cocokStatus = statusFilter === 'Semua' || item.status === statusFilter;
       return cocokCari && cocokStatus;
     })
-    .sort((a, b) => (a.noRumah || '').localeCompare(b.noRumah || '', 'id', { numeric: true }));
+    .sort((a, b) => compareNoRumah(a.noRumah, b.noRumah));
 
   wargaTableBody.innerHTML = '';
 
@@ -114,6 +114,7 @@ wargaForm.addEventListener('submit', async (e) => {
     wargaFormFeedback.textContent = `Data warga ${itemBaru.noRumah} (${itemBaru.nama}) berhasil diperbarui.`;
   }
 
+  dataWarga = sortByNoRumah(dataWarga);
   await AppDB.saveTable('data_warga', dataWarga);
   wargaFormFeedback.style.display = 'block';
   resetWargaForm();
@@ -142,7 +143,8 @@ window.hapusWarga = async function (originalIndex) {
   if (!item) return;
   if (confirm(`Yakin ingin menghapus data warga ${item.noRumah} (${item.nama})?`)) {
     dataWarga.splice(originalIndex, 1);
-    await AppDB.saveTable('data_warga', dataWarga);
+    dataWarga = sortByNoRumah(dataWarga);
+  await AppDB.saveTable('data_warga', dataWarga);
     if (Number(editIndexInput.value) === originalIndex) {
       resetWargaForm();
     }

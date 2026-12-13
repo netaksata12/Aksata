@@ -295,7 +295,15 @@ function renderHasil() {
         || (item.status || '').toLowerCase().includes(kataKunci);
       return cocokBulan && cocokTahun && cocokCari;
     })
-    .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
+    .sort((a, b) => {
+      const cmp = compareNoRumah(a.noRumah, b.noRumah);
+      if (cmp !== 0) return cmp;
+      const cmpYear = String(a.tahun || '').localeCompare(String(b.tahun || ''));
+      if (cmpYear !== 0) return cmpYear;
+      const cmpBulan = daftarBulan.indexOf(a.bulan) - daftarBulan.indexOf(b.bulan);
+      if (cmpBulan !== 0) return cmpBulan;
+      return String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
+    });
 
   const lunasCount = tersaring.filter((item) => item.status !== 'Belum').length;
   const belumCount = tersaring.length - lunasCount;

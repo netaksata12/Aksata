@@ -9,7 +9,32 @@
     'data_pengeluaran_agustusan'
   ];
 
+  const HOUSE_SORTED_TABLES = [
+    'data_warga',
+    'data_kas',
+    'data_sampah',
+    'data_agustusan'
+  ];
+
   let currentStatus = { state: 'offline', text: 'DB: Lokal' };
+
+  function compareHouseNumber(a, b) {
+    return String(a || '').trim().localeCompare(String(b || '').trim(), 'id', {
+      numeric: true,
+      sensitivity: 'base'
+    });
+  }
+
+  function sortTableRows(tableKey, rows) {
+    if (!Array.isArray(rows) || !HOUSE_SORTED_TABLES.includes(tableKey)) {
+      return rows;
+    }
+    return rows.slice().sort((a, b) => {
+      const cmp = compareHouseNumber(a && a.noRumah, b && b.noRumah);
+      if (cmp !== 0) return cmp;
+      return String((a && a.tanggal) || '').localeCompare(String((b && b.tanggal) || ''));
+    });
+  }
 
   function isConfigured() {
     return typeof APPS_SCRIPT_URL === 'string' && APPS_SCRIPT_URL.trim().startsWith('https://');
@@ -45,7 +70,9 @@
 
       TABLES.forEach((key) => {
         if (Array.isArray(json.data[key])) {
-          localStorage.setItem(key, JSON.stringify(json.data[key]));
+          const sortedRows = sortTableRows(key, json.data[key]);
+          json.data[key] = sortedRows;
+          localStorage.setItem(key, JSON.stringify(sortedRows));
         }
       });
 
@@ -60,7 +87,11 @@
   }
 
   async function saveTable(tableKey, rows) {
-    localStorage.setItem(tableKey, JSON.stringify(rows));
+    const sortedRows = sortTableRows(tableKey, rows);
+    if (Array.isArray(rows) && sortedRows !== rows) {
+      rows.splice(0, rows.length, ...sortedRows);
+    }
+    localStorage.setItem(tableKey, JSON.stringify(sortedRows));
 
     if (!isConfigured()) {
       setStatus('offline', 'DB: Lokal (Sheets belum diatur)');
@@ -75,7 +106,7 @@
         body: JSON.stringify({
           action: 'saveTable',
           table: tableKey,
-          rows
+          rows: sortedRows
         })
       });
       const json = await res.json();

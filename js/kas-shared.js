@@ -20,6 +20,17 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function compareNoRumah(a, b) {
+  return String(a || '').trim().localeCompare(String(b || '').trim(), 'id', {
+    numeric: true,
+    sensitivity: 'base'
+  });
+}
+
+function sortByNoRumah(list) {
+  return (list || []).slice().sort((a, b) => compareNoRumah(a && a.noRumah, b && b.noRumah));
+}
+
 function formatRupiah(nominal) {
   return `Rp ${Number(nominal || 0).toLocaleString('id-ID')}`;
 }
@@ -119,9 +130,7 @@ function initWargaAutofill(selectId = 'pilihWarga', noRumahId = 'noRumah', namaW
   const namaWargaEl = document.getElementById(namaWargaId);
   if (!noRumahEl || !namaWargaEl) return;
 
-  const dataWarga = (JSON.parse(localStorage.getItem('data_warga')) || [])
-    .slice()
-    .sort((a, b) => (a.noRumah || '').localeCompare(b.noRumah || '', 'id', { numeric: true }));
+  const dataWarga = sortByNoRumah(JSON.parse(localStorage.getItem('data_warga')) || []);
 
   window._wargaAutofillData = dataWarga;
 
@@ -237,7 +246,7 @@ function getOwnerOrHouseKey(item) {
 }
 
 function getUniqueBillableWarga(rawWargaList) {
-  const active = (rawWargaList || []).filter((w) => w && w.noRumah && w.status !== 'Kosong');
+  const active = sortByNoRumah((rawWargaList || []).filter((w) => w && w.noRumah && w.status !== 'Kosong'));
   const map = new Map();
   active.forEach((w) => {
     const key = getOwnerOrHouseKey(w);
@@ -254,11 +263,12 @@ function getUniqueBillableWarga(rawWargaList) {
       const existing = map.get(key);
       if (!existing.houses.some((h) => h.toLowerCase() === rumahTrim.toLowerCase())) {
         existing.houses.push(rumahTrim);
+        existing.houses.sort(compareNoRumah);
         existing.noRumah = existing.houses.join(', ');
       }
     }
   });
-  return Array.from(map.values());
+  return Array.from(map.values()).sort((a, b) => compareNoRumah(a.noRumah, b.noRumah));
 }
 
 function isSameOwnerOrHouse(item, targetWarga) {
