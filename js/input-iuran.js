@@ -219,6 +219,7 @@ iuranForm.addEventListener('submit', async (e) => {
       await AppDB.saveTable('data_agustusan', dataAgustusan);
     }
 
+    sessionStorage.setItem('pending_toast', `Data iuran ${noRumahVal} berhasil diperbarui`);
     window.location.href = `hasil.html?jenis=${getRedirectJenis(editTable)}`;
     return;
   }
@@ -346,6 +347,9 @@ iuranForm.addEventListener('submit', async (e) => {
     feedbackEl.style.color = '#b91c1c';
     feedbackEl.innerHTML = `Tidak disimpan (aturan 1 pemilik bayar 1x): ${skippedLabels.map(escapeHtml).join('; ')}.`;
     feedbackEl.style.display = 'block';
+    if (typeof window.showToast === 'function') {
+      window.showToast('Data dilewati (pemilik sudah membayar)', 1000, true);
+    }
     return;
   }
 
@@ -360,6 +364,9 @@ iuranForm.addEventListener('submit', async (e) => {
   feedbackEl.style.color = '#166534';
   feedbackEl.innerHTML = `Berhasil menyimpan iuran ${escapeHtml(noRumahVal)} (${escapeHtml(namaVal)}): ${savedLabels.map(escapeHtml).join(', ')}. <a href="hasil.html" style="color: var(--gold-dark); text-decoration: underline;">Lihat Hasil Iuran</a>${skipNote}`;
   feedbackEl.style.display = 'block';
+  if (typeof window.showToast === 'function') {
+    window.showToast(`Iuran ${noRumahVal} berhasil disimpan`, 1000);
+  }
 });
 
 syncCheckboxVisuals();

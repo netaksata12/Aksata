@@ -1,6 +1,7 @@
 const IURAN_KAS_PASTI = 5000;
 const IURAN_SAMPAH_PASTI = 25000;
 const IURAN_AGUSTUSAN_PASTI = 10000;
+const BATAS_TANGGAL_PEMBAYARAN = 10;
 
 const daftarBulan = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -204,19 +205,17 @@ function isMonthEnded(tahun, bulanName) {
   const cy = now.getFullYear();
   const cm = now.getMonth();
   const cd = now.getDate();
-  const lastDay = new Date(cy, cm + 1, 0).getDate();
 
   if (y < cy) return true;
   if (y === cy && bulanIdx < cm) return true;
-  if (y === cy && bulanIdx === cm && cd === lastDay) return true;
+  if (y === cy && bulanIdx === cm && cd > BATAS_TANGGAL_PEMBAYARAN) return true;
   return false;
 }
 
 function getEndOfMonthIsoDate(tahun, bulanName) {
   const bulanIdx = daftarBulan.indexOf(bulanName);
   const y = Number(tahun);
-  const lastDay = new Date(y, bulanIdx + 1, 0).getDate();
-  return `${y}-${String(bulanIdx + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  return `${y}-${String(bulanIdx + 1).padStart(2, '0')}-${String(BATAS_TANGGAL_PEMBAYARAN).padStart(2, '0')}`;
 }
 
 function getLatestEndedMonthPeriod() {
@@ -224,9 +223,8 @@ function getLatestEndedMonthPeriod() {
   const cy = now.getFullYear();
   const cm = now.getMonth();
   const cd = now.getDate();
-  const lastDay = new Date(cy, cm + 1, 0).getDate();
 
-  if (cd === lastDay) {
+  if (cd > BATAS_TANGGAL_PEMBAYARAN) {
     return { bulan: daftarBulan[cm], tahun: String(cy) };
   }
   if (cm === 0) {

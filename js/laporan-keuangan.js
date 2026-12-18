@@ -3,6 +3,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const backNavLink = document.getElementById('backNavLink');
   const printMetaEl = document.getElementById('printMeta');
 
+  const cekWargaForm = document.getElementById('cekWargaForm');
+  const kodeRumahInput = document.getElementById('kodeRumahInput');
+  const resetCekWargaBtn = document.getElementById('resetCekWargaBtn');
+  const cekWargaError = document.getElementById('cekWargaError');
+  const hasilCekWargaBox = document.getElementById('hasilCekWargaBox');
+  const cekWargaIdentitas = document.getElementById('cekWargaIdentitas');
+  const cekWargaRingkasan = document.getElementById('cekWargaRingkasan');
+  const cekWargaTableBody = document.getElementById('cekWargaTableBody');
+  const cekWargaLainLain = document.getElementById('cekWargaLainLain');
+
+  const urlParams = new URLSearchParams(window.location.search);
+  let activeKodeRumah = (urlParams.get('rumah') || '').trim();
+  if (activeKodeRumah) {
+    kodeRumahInput.value = activeKodeRumah;
+  }
+
   if (localStorage.getItem('auth_logged_in') === 'true') {
     backNavLink.href = '../index.html';
     backNavLink.textContent = 'Kembali ke Dashboard';
@@ -32,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function collectAllYears(d) {
-    const years = [
+    return [
       ...d.dataKas.map((i) => ({ tahun: getKasYear(i) })),
       ...d.dataPengeluaranKas.map((i) => ({ tahun: getPengeluaranYear(i) })),
       ...d.dataSampah.map((i) => ({ tahun: getBulanTahunFromDate(i.tanggal).tahun })),
@@ -42,12 +58,152 @@ document.addEventListener('DOMContentLoaded', () => {
       })),
       ...d.dataPengeluaranAgustusan.map((i) => ({ tahun: getPengeluaranYear(i) }))
     ];
-    return years;
   }
 
   function refreshYears(preferred) {
     const d = loadAllData();
     populateYearFilter(filterTahun, collectAllYears(d), (i) => i.tahun, preferred);
+  }
+
+  function resolveWargaByHouseCode(d, kodeRumah) {
+    const kodeLower = kodeRumah.trim().toLowerCase();
+    if (!kodeLower) return null;
+
+    const matchMaster = d.dataWarga.find(
+      (w) => String(w.noRumah || '').trim().toLowerCase() === kodeLower
+    );
+
+    if (matchMaster) {
+      const uniqueList = getUniqueBillableWarga(d.dataWarga);
+      const ownerKey = getOwnerOrHouseKey(matchMaster);
+      const uniqueMatch = uniqueList.find((u) => u.key === ownerKey);
+      if (uniqueMatch) {
+        return {
+          ...uniqueMatch,
+          statusHunian: matchMaster.status || 'Tetap'
+        };
+      }
+      return {
+        noRumah: matchMaster.noRumah,
+        houses: [matchMaster.noRumah],
+        nama: matchMaster.nama,
+        statusHunian: matchMaster.status || 'Tetap'
+      };
+    }
+
+    const fallbackItem = [...d.dataKas, ...d.dataSampah, ...d.dataAgustusan].find(
+      (i) => String(i.noRumah || '').trim().toLowerCase() === kodeLower
+    );
+    if (fallbackItem) {
+      return {
+        noRumah: fallbackItem.noRumah,
+        houses: [fallbackItem.noRumah],
+        nama: fallbackItem.nama || '-',
+        statusHunian: 'Terdaftar di Iuran'
+      };
+    }
+
+    return null;
+  }
+
+  function renderStatusCell(record, bulan, tahunTarget) {
+    if (record && record.status !== 'Belum') {
+      const tglText = record.tanggal
+        ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">${formatTanggalId(record.tanggal)}</div>`
+        : '';
+      return `<span class="badge badge-lunas">Lunas</span>${tglText}`;
+    }
+    if ((record && record.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
+      return `<span class="badge badge-belum">Belum</span>`;
+    }
+    return `<span style="color: var(--text-muted); font-size: 0.82rem;">Belum Jatuh Tempo</span>`;
+  }
+
+  function renderCekWarga(d, tahunDipilih) {
+    if (!activeKodeRumah) {
+      hasilCekWargaBox.style.display = 'none';
+      cekWargaError.style.display = 'none';
+      resetCekWargaBtn.style.display = 'none';
+      return;
+    }
+
+    const targetWarga = resolveWargaByHouseCode(d, activeKodeRumah);
+    if (!targetWarga) {
+      hasilCekWargaBox.style.display = 'none';
+      resetCekWargaBtn.style.display = 'inline-block';
+      cekWargaError.textContent = `Kode akses / Nomor Rumah "${activeKodeRumah}" tidak ditemukan pada data warga maupun iuran.`;
+      cekWargaError.style.display = 'block';
+      return;
+    }
+
+    cekWargaError.style.display = 'none';
+    hasilCekWargaBox.style.display = 'block';
+    resetCekWargaBtn.style.display = 'inline-block';
+
+    const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
+    cekWargaIdentitas.textContent = `Rumah ${targetWarga.noRumah} — ${targetWarga.nama} (${targetWarga.statusHunian}) | Tahun ${tahunTarget}`;
+
+    cekWargaTableBody.innerHTML = '';
+    let kasLunasCount = 0;
+    let sampahLunasCount = 0;
+    let agustusanLunasCount = 0;
+    let kasBelumCount = 0;
+    let sampahBelumCount = 0;
+    let agustusanBelumCount = 0;
+
+    daftarBulan.forEach((bulan) => {
+      const kasRec = d.dataKas.find(
+        (i) => isSameOwnerOrHouse(i, targetWarga)
+          && (i.jenis || 'kas') === 'kas'
+          && (i.bulan || bulanSekarang) === bulan
+          && getKasYear(i) === tahunTarget
+      );
+      const sampahRec = d.dataSampah.find((i) => {
+        const p = getBulanTahunFromDate(i.tanggal);
+        return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
+      });
+      const agustusanRec = d.dataAgustusan.find((i) => {
+        const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+        const p = getBulanTahunFromDate(tgl);
+        return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
+      });
+
+      if (kasRec && kasRec.status !== 'Belum') kasLunasCount += 1;
+      else if ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) kasBelumCount += 1;
+
+      if (sampahRec && sampahRec.status !== 'Belum') sampahLunasCount += 1;
+      else if ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) sampahBelumCount += 1;
+
+      if (agustusanRec && agustusanRec.status !== 'Belum') agustusanLunasCount += 1;
+      else if ((agustusanRec && agustusanRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) agustusanBelumCount += 1;
+
+      cekWargaTableBody.innerHTML += `
+        <tr>
+          <td><strong>${bulan}</strong></td>
+          <td>${renderStatusCell(kasRec, bulan, tahunTarget)}</td>
+          <td>${renderStatusCell(sampahRec, bulan, tahunTarget)}</td>
+          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget)}</td>
+        </tr>
+      `;
+    });
+
+    cekWargaRingkasan.textContent =
+      `Kas: ${kasLunasCount} Lunas / ${kasBelumCount} Belum | Sampah: ${sampahLunasCount} Lunas / ${sampahBelumCount} Belum | Agustusan: ${agustusanLunasCount} Lunas / ${agustusanBelumCount} Belum`;
+
+    const lainLainItems = d.dataKas.filter(
+      (i) => isSameOwnerOrHouse(i, targetWarga)
+        && i.jenis === 'lain_lain'
+        && getKasYear(i) === tahunTarget
+    );
+    if (lainLainItems.length > 0) {
+      const listText = lainLainItems
+        .map((i) => `${escapeHtml(i.keterangan || 'Tambahan')} (${formatRupiah(i.nominal)} - ${escapeHtml(i.status || 'Lunas')})`)
+        .join(', ');
+      cekWargaLainLain.innerHTML = `<strong>Iuran Lain-lain (${tahunTarget}):</strong> ${listText}`;
+      cekWargaLainLain.style.display = 'block';
+    } else {
+      cekWargaLainLain.style.display = 'none';
+    }
   }
 
   function renderLaporan() {
@@ -84,9 +240,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('lapPengeluaranKas').textContent = formatRupiah(sumKeluarKas);
     document.getElementById('lapDetailPengeluaran').textContent = `${kasKeluar.length} Transaksi Keluar`;
     document.getElementById('lapTotalSampah').textContent = formatRupiah(sumSampah);
-    document.getElementById('lapDetailSampah').textContent = `Pengeluaran: ${formatRupiah(sumKeluarSampah)}`;
+    document.getElementById('lapDetailSampah').textContent = `${sampahLunas.length} Lunas | Keluar: ${formatRupiah(sumKeluarSampah)}`;
     document.getElementById('lapTotalAgustusan').textContent = formatRupiah(sumAgustusan);
-    document.getElementById('lapDetailAgustusan').textContent = `Pengeluaran: ${formatRupiah(sumKeluarAgustusan)}`;
+    document.getElementById('lapDetailAgustusan').textContent = `${agustusanLunas.length} Lunas | Keluar: ${formatRupiah(sumKeluarAgustusan)}`;
 
     // Saldo Anggaran
     const saldoKas = sumKas - sumKeluarKas;
@@ -110,7 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('lapTanggalCetak').textContent = tglCetak;
     printMetaEl.textContent = `Periode: ${labelTahun} | Dicetak pada: ${tglCetak}`;
 
-    // Rekap Bulanan
+    // Rekap Bulanan (Kas, Sampah, Agustusan)
     document.getElementById('judulRekapLaporan').textContent = `Rekap Pemasukan & Pengeluaran Per Bulan (${labelTahun})`;
     const rekapBody = document.getElementById('lapRekapBulananBody');
     rekapBody.innerHTML = '';
@@ -123,11 +279,34 @@ document.addEventListener('DOMContentLoaded', () => {
           .map((i) => getOwnerOrHouseKey(i))
           .filter(Boolean)
       );
-      const kasRumahSet = new Set(
-        kasBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean)
+      const kasRumahSet = new Set(kasBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
+      const totalWargaKas = activeWarga.length > 0 ? activeWarga.length : kasRumahSet.size;
+
+      const sampahBulanAll = d.dataSampah.filter(
+        (i) => getBulanTahunFromDate(i.tanggal).bulan === bulan && matchTahun(getBulanTahunFromDate(i.tanggal).tahun)
       );
-      const totalWarga = activeWarga.length > 0 ? activeWarga.length : kasRumahSet.size;
-      const wargaLunas = kasWajibLunasSet.size;
+      const sampahLunasSet = new Set(
+        sampahBulanAll
+          .filter((i) => i.status !== 'Belum')
+          .map((i) => getOwnerOrHouseKey(i))
+          .filter(Boolean)
+      );
+      const sampahRumahSet = new Set(sampahBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
+      const totalWargaSampah = activeWarga.length > 0 ? activeWarga.length : sampahRumahSet.size;
+
+      const agustusanBulanAll = d.dataAgustusan.filter((i) => {
+        const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+        const p = getBulanTahunFromDate(tgl);
+        return p.bulan === bulan && matchTahun(p.tahun);
+      });
+      const agustusanLunasSet = new Set(
+        agustusanBulanAll
+          .filter((i) => i.status !== 'Belum')
+          .map((i) => getOwnerOrHouseKey(i))
+          .filter(Boolean)
+      );
+      const agustusanRumahSet = new Set(agustusanBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
+      const totalWargaAgustusan = activeWarga.length > 0 ? activeWarga.length : agustusanRumahSet.size;
 
       const masukKasBulan = kasLunas
         .filter((i) => (i.bulan || bulanSekarang) === bulan)
@@ -161,7 +340,9 @@ document.addEventListener('DOMContentLoaded', () => {
       rekapBody.innerHTML += `
         <tr>
           <td>${bulan}</td>
-          <td>${wargaLunas} / ${totalWarga} Warga</td>
+          <td>${kasWajibLunasSet.size} / ${totalWargaKas} Warga</td>
+          <td>${sampahLunasSet.size} / ${totalWargaSampah} Warga</td>
+          <td>${agustusanLunasSet.size} / ${totalWargaAgustusan} Warga</td>
           <td class="text-success">${formatRupiah(totalMasuk)}</td>
           <td class="text-danger">${formatRupiah(totalKeluar)}</td>
           <td class="${saldoClass}">${saldoPrefix}${formatRupiah(Math.abs(saldoBulan))}</td>
@@ -201,13 +382,31 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       });
     }
+
+    renderCekWarga(d, tahunDipilih);
   }
+
+  cekWargaForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    activeKodeRumah = kodeRumahInput.value.trim();
+    const d = loadAllData();
+    const tahunDipilih = filterTahun.value || String(tahunSekarang);
+    renderCekWarga(d, tahunDipilih);
+  });
+
+  resetCekWargaBtn.addEventListener('click', () => {
+    activeKodeRumah = '';
+    kodeRumahInput.value = '';
+    renderCekWarga(loadAllData(), filterTahun.value || String(tahunSekarang));
+  });
 
   filterTahun.addEventListener('change', renderLaporan);
 
+  autoMarkLatestEndedMonth();
   refreshYears(String(tahunSekarang));
   renderLaporan();
   window.addEventListener('db:synced', () => {
+    autoMarkLatestEndedMonth();
     refreshYears(filterTahun.value);
     renderLaporan();
   });

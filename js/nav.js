@@ -204,4 +204,33 @@
       wrapper.appendChild(table);
     }
   });
+
+  // 7. Notifikasi Toast (default durasi 1 detik = 1000ms)
+  let toastTimer = null;
+  window.showToast = function (message, duration = 1000, isError = false) {
+    let toastEl = document.getElementById('appToast');
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.id = 'appToast';
+      toastEl.className = 'app-toast no-print';
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toastEl);
+    }
+
+    toastEl.textContent = message;
+    toastEl.classList.toggle('error', Boolean(isError));
+    toastEl.classList.add('show');
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove('show');
+    }, duration);
+  };
+
+  const pendingToast = sessionStorage.getItem('pending_toast');
+  if (pendingToast) {
+    sessionStorage.removeItem('pending_toast');
+    window.showToast(pendingToast, 1000);
+  }
 })();

@@ -115,6 +115,50 @@
       </div>
     </div>
 
+    <!-- Cek Status Iuran Individu (Kode Akses = Nomor Rumah) -->
+    <div class="card">
+      <div class="no-print">
+        <h3 class="card-title-dark" style="margin-bottom: 6px !important;">Cek Status Iuran Warga (Per Individu)</h3>
+        <p class="text-muted-sm" style="margin-top: 0; margin-bottom: 14px;">
+          Masukkan <strong>Nomor Rumah</strong> sebagai kode akses untuk melihat status Lunas / Belum iuran Anda.
+        </p>
+        <form id="cekWargaForm" class="form-grid" style="max-width: 620px;">
+          <div class="form-group">
+            <label for="kodeRumahInput">Kode Akses (Nomor Rumah)</label>
+            <input type="text" id="kodeRumahInput" placeholder="Contoh: A-12" required>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn btn-primary">Cek Status</button>
+            <button type="button" id="resetCekWargaBtn" class="btn btn-warning" style="display: none; padding: 10px 14px; font-size: 0.9rem;">Tutup</button>
+          </div>
+        </form>
+        <p id="cekWargaError" style="display: none; margin-top: 12px; color: var(--danger); font-size: 0.88rem; font-weight: 600;"></p>
+      </div>
+
+      <div id="hasilCekWargaBox" style="display: none; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+          <div>
+            <h4 id="cekWargaIdentitas" style="font-size: 1rem; color: var(--text-dark); margin-bottom: 4px;"></h4>
+            <span id="cekWargaRingkasan" class="summary-pill"></span>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Bulan</th>
+                <th>Kas (Rp 5.000)</th>
+                <th>Sampah (Rp 25.000)</th>
+                <th>Kematian &amp; Agustusan (Rp 10.000)</th>
+              </tr>
+            </thead>
+            <tbody id="cekWargaTableBody"></tbody>
+          </table>
+        </div>
+        <p id="cekWargaLainLain" class="text-muted-sm" style="display: none; margin-top: 10px;"></p>
+      </div>
+    </div>
+
     <!-- Rekap Keuangan Per Bulan -->
     <div class="card">
       <h3 id="judulRekapLaporan" class="card-title-dark" style="margin-bottom: 8px !important;">
@@ -126,6 +170,8 @@
             <tr>
               <th>Bulan</th>
               <th>Warga Lunas Kas</th>
+              <th>Warga Lunas Sampah</th>
+              <th>Warga Lunas Agustusan</th>
               <th>Pemasukan Total</th>
               <th>Pengeluaran Total</th>
               <th>Saldo Bulan</th>

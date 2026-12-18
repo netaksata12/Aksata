@@ -180,9 +180,11 @@ pengeluaranForm.addEventListener('submit', async (e) => {
   const editKey = editTableKeyInput.value;
   const editIdx = Number(editIndexInput.value);
 
+  let toastMsg = '';
   if (editKey && editIdx >= 0) {
     allPengeluaran[editKey][editIdx] = itemBaru;
     await AppDB.saveTable(editKey, allPengeluaran[editKey]);
+    toastMsg = `Pengeluaran ${SUMBER_LABELS[editKey]} berhasil diperbarui`;
     feedbackEl.textContent = `Pengeluaran ${SUMBER_LABELS[editKey]} berhasil diperbarui.`;
   } else {
     for (const key of checkedKeys) {
@@ -190,9 +192,13 @@ pengeluaranForm.addEventListener('submit', async (e) => {
       await AppDB.saveTable(key, allPengeluaran[key]);
     }
     const labels = checkedKeys.map((k) => SUMBER_LABELS[k]).join(', ');
+    toastMsg = `Pengeluaran ${labels} berhasil disimpan`;
     feedbackEl.textContent = `Pengeluaran (${formatRupiah(itemBaru.nominal)}) berhasil disimpan ke: ${labels}.`;
   }
 
+  if (typeof window.showToast === 'function') {
+    window.showToast(toastMsg, 1000);
+  }
   feedbackEl.style.display = 'block';
 
   if (filterBulan.value !== 'Semua') {

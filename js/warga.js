@@ -106,16 +106,22 @@ wargaForm.addEventListener('submit', async (e) => {
     status: statusVal
   };
 
+  let toastMsg = '';
   if (editIdx === -1) {
     dataWarga.push(itemBaru);
+    toastMsg = `Data warga ${itemBaru.noRumah} berhasil disimpan`;
     wargaFormFeedback.textContent = `Data warga ${itemBaru.noRumah} (${itemBaru.nama}) berhasil disimpan.`;
   } else {
     dataWarga[editIdx] = itemBaru;
+    toastMsg = `Data warga ${itemBaru.noRumah} berhasil diperbarui`;
     wargaFormFeedback.textContent = `Data warga ${itemBaru.noRumah} (${itemBaru.nama}) berhasil diperbarui.`;
   }
 
   dataWarga = sortByNoRumah(dataWarga);
   await AppDB.saveTable('data_warga', dataWarga);
+  if (typeof window.showToast === 'function') {
+    window.showToast(toastMsg, 1000);
+  }
   wargaFormFeedback.style.display = 'block';
   resetWargaForm();
   renderWargaTable();
