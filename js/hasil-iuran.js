@@ -47,6 +47,10 @@ const judulTotalAnggaran = document.getElementById('judulTotalAnggaran');
 const totalAnggaranEl = document.getElementById('totalAnggaran');
 const detailAnggaranEl = document.getElementById('detailAnggaran');
 const judulRekapBulanan = document.getElementById('judulRekapBulanan');
+const judulTunggakanHasil = document.getElementById('judulTunggakanHasil');
+const ringkasanTunggakanHasil = document.getElementById('ringkasanTunggakanHasil');
+const filterHanyaTunggakan = document.getElementById('filterHanyaTunggakan');
+const tunggakanIndividuBody = document.getElementById('tunggakanIndividuBody');
 
 filterBulan.value = bulanSekarang;
 
@@ -264,6 +268,57 @@ function getAutoTargetTables() {
   return [activeJenis];
 }
 
+function renderTunggakanIndividu(tahunDipilih) {
+  const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
+  const kataKunci = (cariHasilInput ? cariHasilInput.value : '').trim().toLowerCase();
+  const hanyaMenunggak = filterHanyaTunggakan ? filterHanyaTunggakan.checked : false;
+
+  judulTunggakanHasil.textContent = `Tunggakan Iuran Per Individu (Tahun ${tahunTarget})`;
+
+  const allArrears = computeAllIndividualArrears(datasets, tahunTarget);
+  const totalNominalSemua = allArrears.reduce((acc, row) => acc + row.totalTunggakan, 0);
+  const wargaMenunggakCount = allArrears.filter((row) => row.totalTunggakan > 0).length;
+
+  ringkasanTunggakanHasil.textContent = `Total Tunggakan: ${formatRupiah(totalNominalSemua)} (${wargaMenunggakCount} Warga Menunggak)`;
+
+  const tersaring = allArrears.filter((row) => {
+    const cocokCari = !kataKunci
+      || (row.noRumah || '').toLowerCase().includes(kataKunci)
+      || (row.nama || '').toLowerCase().includes(kataKunci);
+    const cocokFilter = !hanyaMenunggak || row.totalTunggakan > 0;
+    return cocokCari && cocokFilter;
+  });
+
+  tunggakanIndividuBody.innerHTML = '';
+
+  if (tersaring.length === 0) {
+    tunggakanIndividuBody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+          ${hanyaMenunggak ? 'Tidak ada warga yang menunggak pada periode ini.' : 'Belum ada data warga untuk ditampilkan.'}
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tersaring.forEach((row) => {
+    const totalClass = row.totalTunggakan > 0 ? 'text-danger' : 'text-success';
+    const totalText = row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)';
+
+    tunggakanIndividuBody.innerHTML += `
+      <tr>
+        <td><strong>${escapeHtml(row.noRumah)}</strong></td>
+        <td>${escapeHtml(row.nama)}</td>
+        <td>${renderArrearCellHtml(row.kas)}</td>
+        <td>${renderArrearCellHtml(row.sampah)}</td>
+        <td>${renderArrearCellHtml(row.agustusan)}</td>
+        <td class="${totalClass}">${totalText}</td>
+      </tr>
+    `;
+  });
+}
+
 function renderHasil() {
   syncActiveTabUI();
   const bulanDipilih = filterBulan.value;
@@ -279,6 +334,7 @@ function renderHasil() {
 
   renderSummaryCards(incomes, expenses, bulanDipilih, tahunDipilih);
   renderRekapBulanan(incomes, expenses, tahunDipilih);
+  renderTunggakanIndividu(tahunDipilih);
 
   judulTabelHasil.textContent = formatJudulPeriode(`Laporan ${JENIS_META[activeJenis].label}`, bulanDipilih, tahunDipilih);
   hasilTableBody.innerHTML = '';
@@ -376,6 +432,9 @@ filterBulan.addEventListener('change', renderHasil);
 filterTahun.addEventListener('change', renderHasil);
 if (cariHasilInput) {
   cariHasilInput.addEventListener('input', renderHasil);
+}
+if (filterHanyaTunggakan) {
+  filterHanyaTunggakan.addEventListener('change', renderHasil);
 }
 
 autoMarkLatestEndedMonth();

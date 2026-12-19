@@ -10,8 +10,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const hasilCekWargaBox = document.getElementById('hasilCekWargaBox');
   const cekWargaIdentitas = document.getElementById('cekWargaIdentitas');
   const cekWargaRingkasan = document.getElementById('cekWargaRingkasan');
+  const cekWargaTunggakanGrid = document.getElementById('cekWargaTunggakanGrid');
   const cekWargaTableBody = document.getElementById('cekWargaTableBody');
   const cekWargaLainLain = document.getElementById('cekWargaLainLain');
+
+  const judulTunggakanLaporan = document.getElementById('judulTunggakanLaporan');
+  const ringkasanTunggakanLaporan = document.getElementById('ringkasanTunggakanLaporan');
+  const cariTunggakanLaporan = document.getElementById('cariTunggakanLaporan');
+  const filterHanyaTunggakanLaporan = document.getElementById('filterHanyaTunggakanLaporan');
+  const lapTunggakanBody = document.getElementById('lapTunggakanBody');
 
   const urlParams = new URLSearchParams(window.location.search);
   let activeKodeRumah = (urlParams.get('rumah') || '').trim();
@@ -203,6 +210,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     cekWargaRingkasan.textContent =
       `Kas: ${kasSummary} | Sampah: ${sampahSummary} | Agustusan: ${agustusanSummary}`;
+
+    const arrearStats = computeWargaArrears(targetWarga, d, tahunTarget);
+    const buildMiniCard = (title, info) => {
+      if (!info.enrolled) {
+        return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Tidak Ikut</div></div>`;
+      }
+      if (info.count === 0) {
+        return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value text-success">Lunas (Rp 0)</div></div>`;
+      }
+      return `<div class="arrear-mini-card has-debt"><div class="arrear-mini-title">${title} (${info.count} bln)</div><div class="arrear-mini-value">${formatRupiah(info.amount)}</div><div class="arrear-months">${escapeHtml(info.months.join(', '))}</div></div>`;
+    };
+
+    cekWargaTunggakanGrid.innerHTML = `
+      ${buildMiniCard('Tunggakan Kas', arrearStats.kas)}
+      ${buildMiniCard('Tunggakan Sampah', arrearStats.sampah)}
+      ${buildMiniCard('Tunggakan Agustusan', arrearStats.agustusan)}
+      <div class="arrear-mini-card total-debt">
+        <div class="arrear-mini-title">Total Tunggakan (${tahunTarget})</div>
+        <div class="arrear-mini-value">${arrearStats.totalTunggakan > 0 ? formatRupiah(arrearStats.totalTunggakan) : 'Lunas (Rp 0)'}</div>
+      </div>
+    `;
 
     const lainLainItems = d.dataKas.filter(
       (i) => isSameOwnerOrHouse(i, targetWarga)
@@ -400,7 +428,59 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    renderTunggakanLaporan(d, tahunDipilih);
     renderCekWarga(d, tahunDipilih);
+  }
+
+  function renderTunggakanLaporan(d, tahunDipilih) {
+    const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
+    const kataKunci = (cariTunggakanLaporan ? cariTunggakanLaporan.value : '').trim().toLowerCase();
+    const hanyaMenunggak = filterHanyaTunggakanLaporan ? filterHanyaTunggakanLaporan.checked : false;
+
+    judulTunggakanLaporan.textContent = `Tunggakan Iuran Per Individu (Tahun ${tahunTarget})`;
+
+    const allArrears = computeAllIndividualArrears(d, tahunTarget);
+    const totalNominalSemua = allArrears.reduce((acc, row) => acc + row.totalTunggakan, 0);
+    const wargaMenunggakCount = allArrears.filter((row) => row.totalTunggakan > 0).length;
+
+    ringkasanTunggakanLaporan.textContent = `Total Tunggakan: ${formatRupiah(totalNominalSemua)} (${wargaMenunggakCount} Warga Menunggak)`;
+
+    const tersaring = allArrears.filter((row) => {
+      const cocokCari = !kataKunci
+        || (row.noRumah || '').toLowerCase().includes(kataKunci)
+        || (row.nama || '').toLowerCase().includes(kataKunci);
+      const cocokFilter = !hanyaMenunggak || row.totalTunggakan > 0;
+      return cocokCari && cocokFilter;
+    });
+
+    lapTunggakanBody.innerHTML = '';
+
+    if (tersaring.length === 0) {
+      lapTunggakanBody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+            ${hanyaMenunggak ? 'Tidak ada warga yang menunggak pada periode ini.' : 'Belum ada data warga untuk ditampilkan.'}
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tersaring.forEach((row) => {
+      const totalClass = row.totalTunggakan > 0 ? 'text-danger' : 'text-success';
+      const totalText = row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)';
+
+      lapTunggakanBody.innerHTML += `
+        <tr>
+          <td><strong>${escapeHtml(row.noRumah)}</strong></td>
+          <td>${escapeHtml(row.nama)}</td>
+          <td>${renderArrearCellHtml(row.kas)}</td>
+          <td>${renderArrearCellHtml(row.sampah)}</td>
+          <td>${renderArrearCellHtml(row.agustusan)}</td>
+          <td class="${totalClass}">${totalText}</td>
+        </tr>
+      `;
+    });
   }
 
   cekWargaForm.addEventListener('submit', (e) => {
@@ -408,7 +488,59 @@ document.addEventListener('DOMContentLoaded', () => {
     activeKodeRumah = kodeRumahInput.value.trim();
     const d = loadAllData();
     const tahunDipilih = filterTahun.value || String(tahunSekarang);
+    renderTunggakanLaporan(d, tahunDipilih);
     renderCekWarga(d, tahunDipilih);
+  }
+
+  function renderTunggakanLaporan(d, tahunDipilih) {
+    const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
+    const kataKunci = (cariTunggakanLaporan ? cariTunggakanLaporan.value : '').trim().toLowerCase();
+    const hanyaMenunggak = filterHanyaTunggakanLaporan ? filterHanyaTunggakanLaporan.checked : false;
+
+    judulTunggakanLaporan.textContent = `Tunggakan Iuran Per Individu (Tahun ${tahunTarget})`;
+
+    const allArrears = computeAllIndividualArrears(d, tahunTarget);
+    const totalNominalSemua = allArrears.reduce((acc, row) => acc + row.totalTunggakan, 0);
+    const wargaMenunggakCount = allArrears.filter((row) => row.totalTunggakan > 0).length;
+
+    ringkasanTunggakanLaporan.textContent = `Total Tunggakan: ${formatRupiah(totalNominalSemua)} (${wargaMenunggakCount} Warga Menunggak)`;
+
+    const tersaring = allArrears.filter((row) => {
+      const cocokCari = !kataKunci
+        || (row.noRumah || '').toLowerCase().includes(kataKunci)
+        || (row.nama || '').toLowerCase().includes(kataKunci);
+      const cocokFilter = !hanyaMenunggak || row.totalTunggakan > 0;
+      return cocokCari && cocokFilter;
+    });
+
+    lapTunggakanBody.innerHTML = '';
+
+    if (tersaring.length === 0) {
+      lapTunggakanBody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+            ${hanyaMenunggak ? 'Tidak ada warga yang menunggak pada periode ini.' : 'Belum ada data warga untuk ditampilkan.'}
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tersaring.forEach((row) => {
+      const totalClass = row.totalTunggakan > 0 ? 'text-danger' : 'text-success';
+      const totalText = row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)';
+
+      lapTunggakanBody.innerHTML += `
+        <tr>
+          <td><strong>${escapeHtml(row.noRumah)}</strong></td>
+          <td>${escapeHtml(row.nama)}</td>
+          <td>${renderArrearCellHtml(row.kas)}</td>
+          <td>${renderArrearCellHtml(row.sampah)}</td>
+          <td>${renderArrearCellHtml(row.agustusan)}</td>
+          <td class="${totalClass}">${totalText}</td>
+        </tr>
+      `;
+    });
   });
 
   resetCekWargaBtn.addEventListener('click', () => {
@@ -418,6 +550,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   filterTahun.addEventListener('change', renderLaporan);
+  if (cariTunggakanLaporan) {
+    cariTunggakanLaporan.addEventListener('input', () => {
+      renderTunggakanLaporan(loadAllData(), filterTahun.value || String(tahunSekarang));
+    });
+  }
+  if (filterHanyaTunggakanLaporan) {
+    filterHanyaTunggakanLaporan.addEventListener('change', () => {
+      renderTunggakanLaporan(loadAllData(), filterTahun.value || String(tahunSekarang));
+    });
+  }
 
   autoMarkLatestEndedMonth();
   refreshYears(String(tahunSekarang));

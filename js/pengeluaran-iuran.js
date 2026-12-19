@@ -197,7 +197,7 @@ pengeluaranForm.addEventListener('submit', async (e) => {
   }
 
   if (typeof window.showToast === 'function') {
-    window.showToast(toastMsg, 1000);
+    window.showToast(toastMsg, 3000);
   }
   feedbackEl.style.display = 'block';
 

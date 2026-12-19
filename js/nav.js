@@ -205,9 +205,9 @@
     }
   });
 
-  // 7. Notifikasi Toast (default durasi 1 detik = 1000ms)
+  // 7. Notifikasi Toast (default durasi 3 detik = 3000ms)
   let toastTimer = null;
-  window.showToast = function (message, duration = 1000, isError = false) {
+  window.showToast = function (message, duration = 3000, isError = false) {
     let toastEl = document.getElementById('appToast');
     if (!toastEl) {
       toastEl = document.createElement('div');
@@ -231,6 +231,6 @@
   const pendingToast = sessionStorage.getItem('pending_toast');
   if (pendingToast) {
     sessionStorage.removeItem('pending_toast');
-    window.showToast(pendingToast, 1000);
+    window.showToast(pendingToast, 3000);
   }
 })();

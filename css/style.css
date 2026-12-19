@@ -1021,6 +1021,68 @@ body.login-page {
   border: 1px dashed #d4d4d8;
 }
 
+.badge-tunggakan {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.arrear-months {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.arrear-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.arrear-mini-card {
+  background: #fafafa;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.arrear-mini-card.has-debt {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.arrear-mini-card.total-debt {
+  background: var(--black);
+  border-color: var(--gold);
+  color: var(--white);
+}
+
+.arrear-mini-title {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.arrear-mini-card.total-debt .arrear-mini-title {
+  color: #d4d4d8;
+}
+
+.arrear-mini-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.arrear-mini-card.has-debt .arrear-mini-value {
+  color: #991b1b;
+}
+
+.arrear-mini-card.total-debt .arrear-mini-value {
+  color: var(--gold);
+}
+
 .iuran-toggle-list {
   display: flex;
   flex-wrap: wrap;

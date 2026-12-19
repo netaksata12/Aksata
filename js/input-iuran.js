@@ -406,7 +406,7 @@ iuranForm.addEventListener('submit', async (e) => {
     feedbackEl.innerHTML = `Tidak disimpan (aturan 1 pemilik bayar 1x): ${skippedLabels.map(escapeHtml).join('; ')}.`;
     feedbackEl.style.display = 'block';
     if (typeof window.showToast === 'function') {
-      window.showToast('Data dilewati (pemilik sudah membayar)', 1000, true);
+      window.showToast('Data dilewati (pemilik sudah membayar)', 3000, true);
     }
     return;
   }
@@ -423,7 +423,7 @@ iuranForm.addEventListener('submit', async (e) => {
   feedbackEl.innerHTML = `Berhasil menyimpan iuran ${escapeHtml(noRumahVal)} (${escapeHtml(namaVal)}): ${savedLabels.map(escapeHtml).join(', ')}. <a href="hasil.html" style="color: var(--gold-dark); text-decoration: underline;">Lihat Hasil Iuran</a>${skipNote}`;
   feedbackEl.style.display = 'block';
   if (typeof window.showToast === 'function') {
-    window.showToast(`Iuran ${noRumahVal} berhasil disimpan`, 1000);
+    window.showToast(`Iuran ${noRumahVal} berhasil disimpan`, 3000);
   }
 });
 

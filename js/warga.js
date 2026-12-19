@@ -140,7 +140,7 @@ window.toggleWargaIuran = async function (originalIndex, iuranType) {
   const actionText = exists ? 'dinonaktifkan' : 'diaktifkan kembali';
   const msg = `Iuran ${IURAN_LABELS[iuranType]} (${item.noRumah}) ${actionText}`;
   if (typeof window.showToast === 'function') {
-    window.showToast(msg, 1000);
+    window.showToast(msg, 3000);
   }
   renderWargaTable();
 };
@@ -192,7 +192,7 @@ wargaForm.addEventListener('submit', async (e) => {
   dataWarga = sortByNoRumah(dataWarga);
   await AppDB.saveTable('data_warga', dataWarga);
   if (typeof window.showToast === 'function') {
-    window.showToast(toastMsg, 1000);
+    window.showToast(toastMsg, 3000);
   }
   wargaFormFeedback.style.display = 'block';
   resetWargaForm();

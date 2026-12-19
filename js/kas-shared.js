@@ -430,3 +430,128 @@ function autoMarkLatestEndedMonth(targetTables = ['kas', 'sampah', 'agustusan'])
   const latest = getLatestEndedMonthPeriod();
   return autoMarkUnpaidForPeriod(latest.bulan, latest.tahun, targetTables);
 }
+
+function computeWargaArrears(warga, datasets, tahunTarget) {
+  const tahunStr = String(tahunTarget || tahunSekarang);
+  const dataKas = datasets.data_kas || datasets.dataKas || [];
+  const dataSampah = datasets.data_sampah || datasets.dataSampah || [];
+  const dataAgustusan = datasets.data_agustusan || datasets.dataAgustusan || [];
+
+  const isKosong = (warga.statusHunian || warga.status) === 'Kosong';
+  const enrolledList = isKosong ? [] : (warga.iuranList || getWargaActiveIuran(warga));
+
+  function calcForType(type, defaultNominal, finderFn) {
+    const enrolled = enrolledList.includes(type);
+    const months = [];
+    let amount = 0;
+
+    if (!enrolled) {
+      return { enrolled: false, count: 0, amount: 0, months: [] };
+    }
+
+    daftarBulan.forEach((bulan) => {
+      const rec = finderFn(bulan);
+      if (rec && rec.status !== 'Belum') return;
+      if ((rec && rec.status === 'Belum') || (!rec && isMonthEnded(tahunStr, bulan))) {
+        months.push(bulan.slice(0, 3));
+        const nom = rec && Number(rec.nominal) > 0 ? Number(rec.nominal) : defaultNominal;
+        amount += nom;
+      }
+    });
+
+    return {
+      enrolled: true,
+      count: months.length,
+      amount,
+      months
+    };
+  }
+
+  const kas = calcForType('kas', IURAN_KAS_PASTI, (bulan) =>
+    dataKas.find(
+      (i) => isSameOwnerOrHouse(i, warga)
+        && (i.jenis || 'kas') === 'kas'
+        && (i.bulan || bulanSekarang) === bulan
+        && getKasYear(i) === tahunStr
+    )
+  );
+
+  const sampah = calcForType('sampah', IURAN_SAMPAH_PASTI, (bulan) =>
+    dataSampah.find((i) => {
+      const p = getBulanTahunFromDate(i.tanggal);
+      return isSameOwnerOrHouse(i, warga) && p.bulan === bulan && p.tahun === tahunStr;
+    })
+  );
+
+  const agustusan = calcForType('agustusan', IURAN_AGUSTUSAN_PASTI, (bulan) =>
+    dataAgustusan.find((i) => {
+      const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+      const p = getBulanTahunFromDate(tgl);
+      return isSameOwnerOrHouse(i, warga) && p.bulan === bulan && p.tahun === tahunStr;
+    })
+  );
+
+  return {
+    noRumah: warga.noRumah,
+    nama: warga.nama,
+    kas,
+    sampah,
+    agustusan,
+    totalBulan: kas.count + sampah.count + agustusan.count,
+    totalTunggakan: kas.amount + sampah.amount + agustusan.amount
+  };
+}
+
+function computeAllIndividualArrears(datasets, tahunTarget) {
+  const tahunStr = String(tahunTarget || tahunSekarang);
+  const rawWarga = datasets.data_warga || datasets.dataWarga || [];
+  const dataKas = datasets.data_kas || datasets.dataKas || [];
+  const dataSampah = datasets.data_sampah || datasets.dataSampah || [];
+  const dataAgustusan = datasets.data_agustusan || datasets.dataAgustusan || [];
+
+  const uniqueList = getUniqueBillableWarga(rawWarga);
+  const knownKeys = new Set(uniqueList.map((u) => u.key));
+
+  const fallbackRecords = [
+    ...dataKas.filter((i) => (i.jenis || 'kas') === 'kas' && getKasYear(i) === tahunStr),
+    ...dataSampah.filter((i) => getBulanTahunFromDate(i.tanggal).tahun === tahunStr),
+    ...dataAgustusan.filter((i) => {
+      const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+      return getBulanTahunFromDate(tgl).tahun === tahunStr;
+    })
+  ];
+
+  fallbackRecords.forEach((rec) => {
+    const key = getOwnerOrHouseKey(rec);
+    if (!knownKeys.has(key) && rec.noRumah) {
+      knownKeys.add(key);
+      uniqueList.push({
+        key,
+        noRumah: String(rec.noRumah).trim(),
+        houses: [String(rec.noRumah).trim()],
+        nama: String(rec.nama || '-').trim(),
+        status: 'Tetap',
+        iuranList: [...ALL_IURAN_TYPES]
+      });
+    }
+  });
+
+  return uniqueList
+    .sort((a, b) => compareNoRumah(a.noRumah, b.noRumah))
+    .map((warga) => computeWargaArrears(warga, datasets, tahunStr));
+}
+
+function renderArrearCellHtml(arrearInfo) {
+  if (!arrearInfo.enrolled) {
+    return `<span class="badge badge-nonaktif">Tidak Ikut</span>`;
+  }
+  if (arrearInfo.count === 0) {
+    return `<span class="badge badge-lunas">Lunas</span>`;
+  }
+  return `
+    <div>
+      <span class="badge badge-tunggakan">${arrearInfo.count} bln (${formatRupiah(arrearInfo.amount)})</span>
+      <div class="arrear-months">${escapeHtml(arrearInfo.months.join(', '))}</div>
+    </div>
+  `;
+}
