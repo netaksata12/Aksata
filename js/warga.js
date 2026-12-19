@@ -11,18 +11,65 @@ const ringkasanWarga = document.getElementById('ringkasanWarga');
 const cariWargaInput = document.getElementById('cariWarga');
 const filterStatusSelect = document.getElementById('filterStatus');
 
+const wargaChkKas = document.getElementById('wargaChkKas');
+const wargaChkSampah = document.getElementById('wargaChkSampah');
+const wargaChkAgustusan = document.getElementById('wargaChkAgustusan');
+const wargaCheckboxes = [wargaChkKas, wargaChkSampah, wargaChkAgustusan];
+
+const IURAN_LABELS = {
+  kas: 'Kas',
+  sampah: 'Sampah',
+  agustusan: 'Kematian & Agustusan'
+};
+
+function syncWargaCheckboxesVisual() {
+  wargaCheckboxes.forEach((cb) => {
+    const card = cb.closest('.checkbox-card');
+    if (card) card.classList.toggle('checked', cb.checked);
+  });
+}
+
+wargaCheckboxes.forEach((cb) => cb.addEventListener('change', syncWargaCheckboxesVisual));
+
+function setWargaCheckboxesFromList(activeList) {
+  wargaChkKas.checked = activeList.includes('kas');
+  wargaChkSampah.checked = activeList.includes('sampah');
+  wargaChkAgustusan.checked = activeList.includes('agustusan');
+  syncWargaCheckboxesVisual();
+}
+
+function getSelectedWargaIuran() {
+  return wargaCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value);
+}
+
 function resetWargaForm() {
   wargaForm.reset();
   editIndexInput.value = -1;
   submitBtn.textContent = 'Simpan Warga';
   cancelEditBtn.style.display = 'none';
   formTitle.textContent = 'Input Data Warga';
+  setWargaCheckboxesFromList(ALL_IURAN_TYPES);
 }
 
 function getStatusBadgeClass(status) {
   if (status === 'Tetap') return 'badge-tetap';
   if (status === 'Kontrak') return 'badge-kontrak';
   return 'badge-kosong';
+}
+
+function renderIuranPills(item, originalIndex) {
+  const activeTypes = getWargaActiveIuran(item);
+  const pillsHtml = ALL_IURAN_TYPES.map((type) => {
+    const isActive = activeTypes.includes(type);
+    const cls = isActive ? 'active' : 'inactive';
+    const icon = isActive ? '✓' : '✕';
+    const title = isActive
+      ? `Klik untuk nonaktifkan iuran ${IURAN_LABELS[type]}`
+      : `Klik untuk aktifkan kembali iuran ${IURAN_LABELS[type]}`;
+    return `<button type="button" class="iuran-toggle-pill ${cls}" title="${title}" onclick="toggleWargaIuran(${originalIndex}, '${type}')">${icon} ${IURAN_LABELS[type]}</button>`;
+  }).join('');
+
+  return `<div class="iuran-toggle-list">${pillsHtml}</div>`;
 }
 
 function renderWargaTable() {
@@ -50,7 +97,7 @@ function renderWargaTable() {
   if (tersaring.length === 0) {
     wargaTableBody.innerHTML = `
       <tr>
-        <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">
+        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">
           Belum ada data warga yang sesuai.
         </td>
       </tr>
@@ -66,6 +113,7 @@ function renderWargaTable() {
         <td>${escapeHtml(item.nama)}</td>
         <td>${escapeHtml(item.noHp || '-')}</td>
         <td><span class="badge ${badgeClass}">${escapeHtml(item.status || 'Tetap')}</span></td>
+        <td>${renderIuranPills(item, item.originalIndex)}</td>
         <td class="no-print">
           <button class="btn btn-warning" onclick="editWarga(${item.originalIndex})">Edit</button>
           <button class="btn btn-danger" onclick="hapusWarga(${item.originalIndex})">Hapus</button>
@@ -74,6 +122,28 @@ function renderWargaTable() {
     `;
   });
 }
+
+window.toggleWargaIuran = async function (originalIndex, iuranType) {
+  const item = dataWarga[originalIndex];
+  if (!item) return;
+
+  const currentTypes = getWargaActiveIuran(item);
+  const exists = currentTypes.includes(iuranType);
+  const nextTypes = exists
+    ? currentTypes.filter((t) => t !== iuranType)
+    : [...currentTypes, iuranType];
+
+  item.iuranAktif = serializeWargaActiveIuran(nextTypes);
+  dataWarga = sortByNoRumah(dataWarga);
+  await AppDB.saveTable('data_warga', dataWarga);
+
+  const actionText = exists ? 'dinonaktifkan' : 'diaktifkan kembali';
+  const msg = `Iuran ${IURAN_LABELS[iuranType]} (${item.noRumah}) ${actionText}`;
+  if (typeof window.showToast === 'function') {
+    window.showToast(msg, 1000);
+  }
+  renderWargaTable();
+};
 
 cancelEditBtn.addEventListener('click', () => {
   resetWargaForm();
@@ -89,6 +159,7 @@ wargaForm.addEventListener('submit', async (e) => {
   const namaVal = document.getElementById('namaWarga').value.trim();
   const noHpVal = document.getElementById('noHp').value.trim();
   const statusVal = document.getElementById('statusHunian').value;
+  const iuranAktifVal = serializeWargaActiveIuran(getSelectedWargaIuran());
 
   const editIdx = Number(editIndexInput.value);
   const duplikatIdx = dataWarga.findIndex(
@@ -103,7 +174,8 @@ wargaForm.addEventListener('submit', async (e) => {
     noRumah: noRumahVal,
     nama: namaVal,
     noHp: noHpVal,
-    status: statusVal
+    status: statusVal,
+    iuranAktif: iuranAktifVal
   };
 
   let toastMsg = '';
@@ -135,6 +207,7 @@ window.editWarga = function (originalIndex) {
   document.getElementById('namaWarga').value = item.nama;
   document.getElementById('noHp').value = item.noHp || '';
   document.getElementById('statusHunian').value = item.status || 'Tetap';
+  setWargaCheckboxesFromList(getWargaActiveIuran(item));
 
   editIndexInput.value = originalIndex;
   submitBtn.textContent = 'Update Warga';
@@ -150,7 +223,7 @@ window.hapusWarga = async function (originalIndex) {
   if (confirm(`Yakin ingin menghapus data warga ${item.noRumah} (${item.nama})?`)) {
     dataWarga.splice(originalIndex, 1);
     dataWarga = sortByNoRumah(dataWarga);
-  await AppDB.saveTable('data_warga', dataWarga);
+    await AppDB.saveTable('data_warga', dataWarga);
     if (Number(editIndexInput.value) === originalIndex) {
       resetWargaForm();
     }
@@ -158,6 +231,7 @@ window.hapusWarga = async function (originalIndex) {
   }
 };
 
+syncWargaCheckboxesVisual();
 renderWargaTable();
 window.addEventListener('db:synced', () => {
   dataWarga = JSON.parse(localStorage.getItem('data_warga')) || [];

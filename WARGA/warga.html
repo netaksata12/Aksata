@@ -25,29 +25,61 @@
 
     <div class="card no-print">
       <h3 id="formTitle" class="card-title-dark">Input Data Warga</h3>
-      <form id="wargaForm" class="form-grid">
+      <form id="wargaForm">
         <input type="hidden" id="editIndex" value="-1">
-        <div class="form-group">
-          <label for="noRumah">No. Rumah</label>
-          <input type="text" id="noRumah" placeholder="Contoh: A 12" required>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="noRumah">No. Rumah</label>
+            <input type="text" id="noRumah" placeholder="Contoh: A-12" required>
+          </div>
+          <div class="form-group">
+            <label for="namaWarga">Nama Warga</label>
+            <input type="text" id="namaWarga" placeholder="Nama Kepala Keluarga" required>
+          </div>
+          <div class="form-group">
+            <label for="noHp">No. HP / WhatsApp</label>
+            <input type="tel" id="noHp" placeholder="Contoh: 081234567890">
+          </div>
+          <div class="form-group">
+            <label for="statusHunian">Status Hunian</label>
+            <select id="statusHunian" required>
+              <option value="Tetap">Tetap</option>
+              <option value="Kontrak">Kontrak</option>
+              <option value="Kosong">Kosong</option>
+            </select>
+          </div>
         </div>
-        <div class="form-group">
-          <label for="namaWarga">Nama Warga</label>
-          <input type="text" id="namaWarga" placeholder="Nama Kepala Keluarga" required>
+
+        <div style="margin-top: 16px;">
+          <label style="display: block; font-size: 0.84rem; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
+            Pengaturan Iuran yang Diikuti (Centang yang aktif, hilangkan centang untuk nonaktifkan)
+          </label>
+          <div class="checkbox-grid">
+            <label class="checkbox-card checked" for="wargaChkKas">
+              <input type="checkbox" id="wargaChkKas" value="kas" checked>
+              <div>
+                <span class="checkbox-card-title">Kas</span>
+                <span class="checkbox-card-desc">Rp 5.000 / bulan</span>
+              </div>
+            </label>
+            <label class="checkbox-card checked" for="wargaChkSampah">
+              <input type="checkbox" id="wargaChkSampah" value="sampah" checked>
+              <div>
+                <span class="checkbox-card-title">Sampah</span>
+                <span class="checkbox-card-desc">Rp 25.000 / bulan</span>
+              </div>
+            </label>
+            <label class="checkbox-card checked" for="wargaChkAgustusan">
+              <input type="checkbox" id="wargaChkAgustusan" value="agustusan" checked>
+              <div>
+                <span class="checkbox-card-title">Kematian &amp; Agustusan</span>
+                <span class="checkbox-card-desc">Rp 10.000</span>
+              </div>
+            </label>
+          </div>
         </div>
-        <div class="form-group">
-          <label for="noHp">No. HP / WhatsApp</label>
-          <input type="tel" id="noHp" placeholder="Contoh: 081234567890">
-        </div>
-        <div class="form-group">
-          <label for="statusHunian">Status Hunian</label>
-          <select id="statusHunian" required>
-            <option value="Tetap">Tetap</option>
-            <option value="Kontrak">Kontrak</option>
-            <option value="Kosong">Kosong</option>
-          </select>
-        </div>
-        <div style="display: flex; gap: 8px;">
+
+        <div style="display: flex; gap: 8px; margin-top: 16px;">
           <button type="submit" class="btn btn-primary" id="submitBtn">Simpan Warga</button>
           <button type="button" class="btn btn-warning" id="cancelEditBtn" style="display: none; padding: 10px 14px; font-size: 0.9rem;">Batal</button>
         </div>
@@ -84,6 +116,7 @@
             <th>Nama Warga</th>
             <th>No. HP / WA</th>
             <th>Status Hunian</th>
+            <th>Iuran Diikuti</th>
             <th class="no-print">Aksi</th>
           </tr>
         </thead>

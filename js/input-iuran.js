@@ -70,9 +70,67 @@ function syncCheckboxVisuals() {
 allCheckboxes.forEach((cb) => cb.addEventListener('change', syncCheckboxVisuals));
 nominalLainInput.addEventListener('input', syncCheckboxVisuals);
 
+const DEFAULT_DESC = {
+  kas: 'Iuran wajib Rp 5.000 / bulan',
+  sampah: 'Iuran wajib Rp 25.000',
+  agustusan: 'Iuran wajib Rp 10.000'
+};
+
+function applyWargaIuranPreferences(noRumahVal) {
+  if (editTableInput.value) return;
+
+  const trimmed = String(noRumahVal || '').trim().toLowerCase();
+  const dataWarga = JSON.parse(localStorage.getItem('data_warga')) || [];
+  const matched = trimmed
+    ? dataWarga.find((w) => String(w.noRumah || '').trim().toLowerCase() === trimmed)
+    : null;
+
+  const mapping = [
+    { cb: chkKas, type: 'kas' },
+    { cb: chkSampah, type: 'sampah' },
+    { cb: chkAgustusan, type: 'agustusan' }
+  ];
+
+  if (!matched) {
+    mapping.forEach(({ cb, type }) => {
+      cb.disabled = false;
+      const card = cb.closest('.checkbox-card');
+      if (card) {
+        card.classList.remove('disabled');
+        const desc = card.querySelector('.checkbox-card-desc');
+        if (desc) desc.textContent = DEFAULT_DESC[type];
+      }
+    });
+    syncCheckboxVisuals();
+    return;
+  }
+
+  const activeList = matched.status === 'Kosong' ? [] : getWargaActiveIuran(matched);
+  mapping.forEach(({ cb, type }) => {
+    const allowed = activeList.includes(type);
+    const card = cb.closest('.checkbox-card');
+    cb.disabled = !allowed;
+    if (!allowed) {
+      cb.checked = false;
+    }
+    if (card) {
+      card.classList.toggle('disabled', !allowed);
+      const desc = card.querySelector('.checkbox-card-desc');
+      if (desc) {
+        desc.textContent = allowed
+          ? DEFAULT_DESC[type]
+          : (matched.status === 'Kosong' ? 'Rumah Kosong (Nonaktif)' : 'Nonaktif di Data Warga');
+      }
+    }
+  });
+  syncCheckboxVisuals();
+}
+
 function setAllCheckboxesDisabled(disabled) {
   allCheckboxes.forEach((cb) => {
     cb.disabled = disabled;
+    const card = cb.closest('.checkbox-card');
+    if (card) card.classList.toggle('disabled', disabled);
   });
 }
 
@@ -94,7 +152,7 @@ function resetIuranForm() {
   chkSampah.checked = false;
   chkAgustusan.checked = false;
   chkLainLain.checked = false;
-  syncCheckboxVisuals();
+  applyWargaIuranPreferences('');
 }
 
 function loadEditFromQuery() {
@@ -371,11 +429,20 @@ iuranForm.addEventListener('submit', async (e) => {
 
 syncCheckboxVisuals();
 initWargaAutofill();
+const noRumahField = document.getElementById('noRumah');
+const pilihWargaField = document.getElementById('pilihWarga');
+if (pilihWargaField) {
+  pilihWargaField.addEventListener('change', () => applyWargaIuranPreferences(noRumahField.value));
+}
+if (noRumahField) {
+  noRumahField.addEventListener('input', () => applyWargaIuranPreferences(noRumahField.value));
+}
 loadEditFromQuery();
 window.addEventListener('db:synced', () => {
   dataKas = JSON.parse(localStorage.getItem('data_kas')) || [];
   dataSampah = JSON.parse(localStorage.getItem('data_sampah') || localStorage.getItem('data_kematian') || '[]');
   dataAgustusan = JSON.parse(localStorage.getItem('data_agustusan')) || [];
   initWargaAutofill();
+  applyWargaIuranPreferences(noRumahField ? noRumahField.value : '');
   loadEditFromQuery();
 });

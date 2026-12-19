@@ -106,12 +106,15 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   }
 
-  function renderStatusCell(record, bulan, tahunTarget) {
+  function renderStatusCell(record, bulan, tahunTarget, isEnrolled = true) {
     if (record && record.status !== 'Belum') {
       const tglText = record.tanggal
         ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">${formatTanggalId(record.tanggal)}</div>`
         : '';
       return `<span class="badge badge-lunas">Lunas</span>${tglText}`;
+    }
+    if (!isEnrolled) {
+      return `<span class="badge badge-nonaktif">Tidak Ikut</span>`;
     }
     if ((record && record.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
       return `<span class="badge badge-belum">Belum</span>`;
@@ -151,6 +154,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let sampahBelumCount = 0;
     let agustusanBelumCount = 0;
 
+    const enrolledList = targetWarga.statusHunian === 'Kosong'
+      ? []
+      : (targetWarga.iuranList || getWargaActiveIuran(targetWarga));
+    const ikutKas = enrolledList.includes('kas');
+    const ikutSampah = enrolledList.includes('sampah');
+    const ikutAgustusan = enrolledList.includes('agustusan');
+
     daftarBulan.forEach((bulan) => {
       const kasRec = d.dataKas.find(
         (i) => isSameOwnerOrHouse(i, targetWarga)
@@ -169,26 +179,30 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       if (kasRec && kasRec.status !== 'Belum') kasLunasCount += 1;
-      else if ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) kasBelumCount += 1;
+      else if (ikutKas && ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) kasBelumCount += 1;
 
       if (sampahRec && sampahRec.status !== 'Belum') sampahLunasCount += 1;
-      else if ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) sampahBelumCount += 1;
+      else if (ikutSampah && ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) sampahBelumCount += 1;
 
       if (agustusanRec && agustusanRec.status !== 'Belum') agustusanLunasCount += 1;
-      else if ((agustusanRec && agustusanRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) agustusanBelumCount += 1;
+      else if (ikutAgustusan && ((agustusanRec && agustusanRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) agustusanBelumCount += 1;
 
       cekWargaTableBody.innerHTML += `
         <tr>
           <td><strong>${bulan}</strong></td>
-          <td>${renderStatusCell(kasRec, bulan, tahunTarget)}</td>
-          <td>${renderStatusCell(sampahRec, bulan, tahunTarget)}</td>
-          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget)}</td>
+          <td>${renderStatusCell(kasRec, bulan, tahunTarget, ikutKas)}</td>
+          <td>${renderStatusCell(sampahRec, bulan, tahunTarget, ikutSampah)}</td>
+          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget, ikutAgustusan)}</td>
         </tr>
       `;
     });
 
+    const kasSummary = ikutKas ? `${kasLunasCount} Lunas / ${kasBelumCount} Belum` : 'Tidak Ikut';
+    const sampahSummary = ikutSampah ? `${sampahLunasCount} Lunas / ${sampahBelumCount} Belum` : 'Tidak Ikut';
+    const agustusanSummary = ikutAgustusan ? `${agustusanLunasCount} Lunas / ${agustusanBelumCount} Belum` : 'Tidak Ikut';
+
     cekWargaRingkasan.textContent =
-      `Kas: ${kasLunasCount} Lunas / ${kasBelumCount} Belum | Sampah: ${sampahLunasCount} Lunas / ${sampahBelumCount} Belum | Agustusan: ${agustusanLunasCount} Lunas / ${agustusanBelumCount} Belum`;
+      `Kas: ${kasSummary} | Sampah: ${sampahSummary} | Agustusan: ${agustusanSummary}`;
 
     const lainLainItems = d.dataKas.filter(
       (i) => isSameOwnerOrHouse(i, targetWarga)
@@ -258,6 +272,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Info Card & Print Meta
     const labelTahun = tahunDipilih === 'Semua' ? 'Semua Tahun' : tahunDipilih;
     const activeWarga = getUniqueBillableWarga(d.dataWarga);
+    const activeWargaKasCount = getUniqueBillableWarga(d.dataWarga, 'kas').length;
+    const activeWargaSampahCount = getUniqueBillableWarga(d.dataWarga, 'sampah').length;
+    const activeWargaAgustusanCount = getUniqueBillableWarga(d.dataWarga, 'agustusan').length;
     const tglCetak = formatTanggalId(getTodayIsoDate());
 
     document.getElementById('lapTahunInfo').textContent = labelTahun;
@@ -280,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .filter(Boolean)
       );
       const kasRumahSet = new Set(kasBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
-      const totalWargaKas = activeWarga.length > 0 ? activeWarga.length : kasRumahSet.size;
+      const totalWargaKas = activeWarga.length > 0 ? activeWargaKasCount : kasRumahSet.size;
 
       const sampahBulanAll = d.dataSampah.filter(
         (i) => getBulanTahunFromDate(i.tanggal).bulan === bulan && matchTahun(getBulanTahunFromDate(i.tanggal).tahun)
@@ -292,7 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .filter(Boolean)
       );
       const sampahRumahSet = new Set(sampahBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
-      const totalWargaSampah = activeWarga.length > 0 ? activeWarga.length : sampahRumahSet.size;
+      const totalWargaSampah = activeWarga.length > 0 ? activeWargaSampahCount : sampahRumahSet.size;
 
       const agustusanBulanAll = d.dataAgustusan.filter((i) => {
         const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
@@ -306,7 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .filter(Boolean)
       );
       const agustusanRumahSet = new Set(agustusanBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
-      const totalWargaAgustusan = activeWarga.length > 0 ? activeWarga.length : agustusanRumahSet.size;
+      const totalWargaAgustusan = activeWarga.length > 0 ? activeWargaAgustusanCount : agustusanRumahSet.size;
 
       const masukKasBulan = kasLunas
         .filter((i) => (i.bulan || bulanSekarang) === bulan)

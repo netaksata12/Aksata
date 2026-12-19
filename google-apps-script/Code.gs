@@ -1,18 +1,7 @@
-// Google Apps Script untuk Database Google Sheets - Dashboard Kas Perumahan
-// Akun target: netaksata@gmail.com
-// Cara pakai:
-// 1. Buat Google Spreadsheet baru di Google Drive (mis. "Database Kas Perumahan").
-// 2. Buka menu Extensions (Ekstensi) -> Apps Script.
-// 3. Hapus kode bawaan, tempel seluruh kode ini, lalu Save.
-// 4. Klik Deploy -> New deployment -> Type: Web app.
-//    - Execute as: Me (netaksata@gmail.com)
-//    - Who has access: Anyone
-// 5. Salin Web App URL lalu tempel ke file js/config.js pada APPS_SCRIPT_URL.
-
 const TABLE_SCHEMAS = {
   data_warga: {
     sheetName: 'warga',
-    columns: ['noRumah', 'nama', 'noHp', 'status']
+    columns: ['noRumah', 'nama', 'noHp', 'status', 'iuranAktif']
   },
   data_kas: {
     sheetName: 'kas',

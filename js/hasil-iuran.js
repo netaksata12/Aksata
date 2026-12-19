@@ -202,7 +202,8 @@ function renderRekapBulanan(incomes, expenses, tahunDipilih) {
 
   rekapBulananBody.innerHTML = '';
 
-  const activeWargaCount = getUniqueBillableWarga(datasets.data_warga).length;
+  const jenisFilter = activeJenis === 'semua' ? null : activeJenis;
+  const activeWargaCount = getUniqueBillableWarga(datasets.data_warga, jenisFilter).length;
 
   daftarBulan.forEach((bulan) => {
     const masukItems = incomes.filter(
