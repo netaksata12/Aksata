@@ -142,6 +142,7 @@ function applyWargaIuranPreferences(noRumahVal) {
   const matched = trimmed
     ? dataWarga.find((w) => String(w.noRumah || '').trim().toLowerCase() === trimmed)
     : null;
+  const currentYear = Number(tahunInput.value) || tahunSekarang;
 
   const mapping = [
     { cb: chkKas, type: 'kas' },
@@ -149,35 +150,34 @@ function applyWargaIuranPreferences(noRumahVal) {
     { cb: chkAgustusan, type: 'agustusan' }
   ];
 
-  if (!matched) {
-    mapping.forEach(({ cb, type }) => {
-      cb.disabled = false;
-      const card = cb.closest('.checkbox-card');
-      if (card) {
-        card.classList.remove('disabled');
-        const desc = card.querySelector('.checkbox-card-desc');
-        if (desc) desc.textContent = DEFAULT_DESC[type];
-      }
-    });
-    syncCheckboxVisuals();
-    return;
-  }
+  const activeList = !matched
+    ? [...ALL_IURAN_TYPES]
+    : (matched.status === 'Kosong' ? [] : getWargaActiveIuran(matched));
 
-  const activeList = matched.status === 'Kosong' ? [] : getWargaActiveIuran(matched);
   mapping.forEach(({ cb, type }) => {
-    const allowed = activeList.includes(type);
+    const startedForYear = isIuranStartedInYear(type, currentYear);
+    const enrolledByWarga = activeList.includes(type);
+    const allowed = startedForYear && enrolledByWarga;
     const card = cb.closest('.checkbox-card');
+
     cb.disabled = !allowed;
     if (!allowed) {
       cb.checked = false;
     }
+
     if (card) {
       card.classList.toggle('disabled', !allowed);
       const desc = card.querySelector('.checkbox-card-desc');
       if (desc) {
-        desc.textContent = allowed
-          ? DEFAULT_DESC[type]
-          : (matched.status === 'Kosong' ? 'Rumah Kosong (Nonaktif)' : 'Nonaktif di Data Warga');
+        if (!startedForYear) {
+          desc.textContent = `Baru bisa diinput mulai tahun ${MIN_TAHUN_KAS_SAMPAH}`;
+        } else if (!enrolledByWarga) {
+          desc.textContent = matched && matched.status === 'Kosong'
+            ? 'Rumah Kosong (Nonaktif)'
+            : 'Nonaktif di Data Warga';
+        } else {
+          desc.textContent = DEFAULT_DESC[type];
+        }
       }
     }
   });
@@ -304,6 +304,16 @@ iuranForm.addEventListener('submit', async (e) => {
 
   const editTable = editTableInput.value;
   const editIdx = Number(editIndexInput.value);
+
+  if ((chkKas.checked && !isIuranStartedInYear('kas', tahunVal))
+    || (chkSampah.checked && !isIuranStartedInYear('sampah', tahunVal))) {
+    if (typeof window.showToast === 'function') {
+      window.showToast(`Iuran Kas dan Sampah baru bisa diinput mulai tahun ${MIN_TAHUN_KAS_SAMPAH}`, 3000, true);
+    }
+    alert(`Iuran Kas dan Sampah baru bisa diinput mulai tahun ${MIN_TAHUN_KAS_SAMPAH}!`);
+    tahunInput.focus();
+    return;
+  }
 
   // Mode Edit 1 Baris
   if (editTable && editIdx >= 0) {
@@ -517,7 +527,7 @@ iuranForm.addEventListener('submit', async (e) => {
   bulanAkhirInput.value = bulanAkhirVal;
   tahunInput.value = tahunVal;
   tanggalInput.value = tanggalVal;
-  syncCheckboxVisuals();
+  applyWargaIuranPreferences('');
 
   const rangeLabel = monthsInRange.length > 1
     ? `${bulanAwalVal}–${bulanAkhirVal} ${tahunVal}`
@@ -533,7 +543,7 @@ iuranForm.addEventListener('submit', async (e) => {
   }
 });
 
-syncCheckboxVisuals();
+applyWargaIuranPreferences('');
 initWargaAutofill();
 const noRumahField = document.getElementById('noRumah');
 const pilihWargaField = document.getElementById('pilihWarga');
@@ -543,6 +553,8 @@ if (pilihWargaField) {
 if (noRumahField) {
   noRumahField.addEventListener('input', () => applyWargaIuranPreferences(noRumahField.value));
 }
+tahunInput.addEventListener('input', () => applyWargaIuranPreferences(noRumahField ? noRumahField.value : ''));
+tahunInput.addEventListener('change', () => applyWargaIuranPreferences(noRumahField ? noRumahField.value : ''));
 loadEditFromQuery();
 window.addEventListener('db:synced', () => {
   dataKas = JSON.parse(localStorage.getItem('data_kas')) || [];

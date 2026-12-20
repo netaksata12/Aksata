@@ -107,7 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   }
 
-  function renderStatusCell(record, bulan, tahunTarget, isEnrolled = true) {
+  function renderStatusCell(record, bulan, tahunTarget, isEnrolled = true, iuranType = 'agustusan') {
     if (record && record.status !== 'Belum') {
       const tglText = record.tanggal
         ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">${formatTanggalId(record.tanggal)}</div>`
@@ -116,6 +116,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (!isEnrolled) {
       return `<span class="badge badge-nonaktif">Tidak Ikut</span>`;
+    }
+    if (!isIuranStartedInYear(iuranType, tahunTarget)) {
+      return `<span class="badge badge-nonaktif">Mulai ${MIN_TAHUN_KAS_SAMPAH}</span>`;
     }
     if ((record && record.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
       return `<span class="badge badge-belum">Belum</span>`;
@@ -162,6 +165,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const ikutSampah = enrolledList.includes('sampah');
     const ikutAgustusan = enrolledList.includes('agustusan');
 
+    const kasMulai2027 = isIuranStartedInYear('kas', tahunTarget);
+    const sampahMulai2027 = isIuranStartedInYear('sampah', tahunTarget);
+
     daftarBulan.forEach((bulan) => {
       const kasRec = d.dataKas.find(
         (i) => isSameOwnerOrHouse(i, targetWarga)
@@ -180,10 +186,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       if (kasRec && kasRec.status !== 'Belum') kasLunasCount += 1;
-      else if (ikutKas && ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) kasBelumCount += 1;
+      else if (ikutKas && kasMulai2027 && ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) kasBelumCount += 1;
 
       if (sampahRec && sampahRec.status !== 'Belum') sampahLunasCount += 1;
-      else if (ikutSampah && ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) sampahBelumCount += 1;
+      else if (ikutSampah && sampahMulai2027 && ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) sampahBelumCount += 1;
 
       if (agustusanRec && agustusanRec.status !== 'Belum') agustusanLunasCount += 1;
       else if (ikutAgustusan && ((agustusanRec && agustusanRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) agustusanBelumCount += 1;
@@ -191,15 +197,19 @@ document.addEventListener('DOMContentLoaded', () => {
       cekWargaTableBody.innerHTML += `
         <tr>
           <td><strong>${bulan}</strong></td>
-          <td>${renderStatusCell(kasRec, bulan, tahunTarget, ikutKas)}</td>
-          <td>${renderStatusCell(sampahRec, bulan, tahunTarget, ikutSampah)}</td>
-          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget, ikutAgustusan)}</td>
+          <td>${renderStatusCell(kasRec, bulan, tahunTarget, ikutKas, 'kas')}</td>
+          <td>${renderStatusCell(sampahRec, bulan, tahunTarget, ikutSampah, 'sampah')}</td>
+          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget, ikutAgustusan, 'agustusan')}</td>
         </tr>
       `;
     });
 
-    const kasSummary = ikutKas ? `${kasLunasCount} Lunas / ${kasBelumCount} Belum` : 'Tidak Ikut';
-    const sampahSummary = ikutSampah ? `${sampahLunasCount} Lunas / ${sampahBelumCount} Belum` : 'Tidak Ikut';
+    const kasSummary = !ikutKas
+      ? 'Tidak Ikut'
+      : (!kasMulai2027 ? `Mulai ${MIN_TAHUN_KAS_SAMPAH}` : `${kasLunasCount} Lunas / ${kasBelumCount} Belum`);
+    const sampahSummary = !ikutSampah
+      ? 'Tidak Ikut'
+      : (!sampahMulai2027 ? `Mulai ${MIN_TAHUN_KAS_SAMPAH}` : `${sampahLunasCount} Lunas / ${sampahBelumCount} Belum`);
     const agustusanSummary = ikutAgustusan ? `${agustusanLunasCount} Lunas / ${agustusanBelumCount} Belum` : 'Tidak Ikut';
 
     cekWargaRingkasan.textContent =
@@ -209,6 +219,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const buildTagihanCard = (title, info) => {
       if (!info.enrolled) {
         return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Tidak Ikut</div></div>`;
+      }
+      if (info.notStarted) {
+        return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Mulai ${info.startYear || MIN_TAHUN_KAS_SAMPAH}</div></div>`;
       }
       if (info.count === 0) {
         return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value text-success">Rp 0 (Lunas)</div></div>`;

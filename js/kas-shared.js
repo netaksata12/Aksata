@@ -2,7 +2,17 @@ const IURAN_KAS_PASTI = 5000;
 const IURAN_SAMPAH_PASTI = 25000;
 const IURAN_AGUSTUSAN_PASTI = 10000;
 const BATAS_TANGGAL_PEMBAYARAN = 10;
+const MIN_TAHUN_KAS_SAMPAH = 2027;
 const ALL_IURAN_TYPES = ['kas', 'sampah', 'agustusan'];
+
+function isIuranStartedInYear(iuranType, tahun) {
+  const y = Number(tahun);
+  if (!y) return false;
+  if (iuranType === 'kas' || iuranType === 'sampah') {
+    return y >= MIN_TAHUN_KAS_SAMPAH;
+  }
+  return true;
+}
 
 const daftarBulan = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -331,7 +341,7 @@ function autoMarkUnpaidForPeriod(bulan, tahun, targetTables = ['kas', 'sampah', 
   let sampahAdded = 0;
   let agustusanAdded = 0;
 
-  if (targetTables.includes('kas') && dataWargaKas.length > 0) {
+  if (targetTables.includes('kas') && isIuranStartedInYear('kas', tahunStr) && dataWargaKas.length > 0) {
     const dataKas = JSON.parse(localStorage.getItem('data_kas')) || [];
     dataWargaKas.forEach((w) => {
       const exists = dataKas.some(
@@ -364,7 +374,7 @@ function autoMarkUnpaidForPeriod(bulan, tahun, targetTables = ['kas', 'sampah', 
     }
   }
 
-  if (targetTables.includes('sampah') && dataWargaSampah.length > 0) {
+  if (targetTables.includes('sampah') && isIuranStartedInYear('sampah', tahunStr) && dataWargaSampah.length > 0) {
     const dataSampah = JSON.parse(localStorage.getItem('data_sampah') || localStorage.getItem('data_kematian') || '[]');
     dataWargaSampah.forEach((w) => {
       const exists = dataSampah.some((item) => {
@@ -446,7 +456,18 @@ function computeWargaArrears(warga, datasets, tahunTarget) {
     let amount = 0;
 
     if (!enrolled) {
-      return { enrolled: false, count: 0, amount: 0, months: [] };
+      return { enrolled: false, notStarted: false, count: 0, amount: 0, months: [] };
+    }
+
+    if (!isIuranStartedInYear(type, tahunStr)) {
+      return {
+        enrolled: true,
+        notStarted: true,
+        startYear: MIN_TAHUN_KAS_SAMPAH,
+        count: 0,
+        amount: 0,
+        months: []
+      };
     }
 
     daftarBulan.forEach((bulan) => {
@@ -546,6 +567,9 @@ function computeAllIndividualArrears(datasets, tahunTarget) {
 function renderArrearCellHtml(arrearInfo) {
   if (!arrearInfo.enrolled) {
     return `<span class="badge badge-nonaktif">Tidak Ikut</span>`;
+  }
+  if (arrearInfo.notStarted) {
+    return `<span class="badge badge-nonaktif">Mulai ${arrearInfo.startYear || MIN_TAHUN_KAS_SAMPAH}</span>`;
   }
   if (arrearInfo.count === 0) {
     return `<span class="badge badge-lunas">Lunas</span>`;

@@ -341,7 +341,7 @@ function renderTunggakanIndividu(tahunDipilih) {
   });
 }
 
-function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultKet) {
+function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultKet, iuranType) {
   if (rec && rec.status !== 'Belum') {
     const tgl = rec.tanggal ? formatTanggalId(rec.tanggal) : '-';
     const ket = rec.keterangan ? ` • ${escapeHtml(rec.keterangan)}` : ` • ${escapeHtml(defaultKet)}`;
@@ -349,6 +349,9 @@ function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultK
   }
   if (!enrolled) {
     return `<span class="badge badge-nonaktif">Tidak Ikut</span>`;
+  }
+  if (!isIuranStartedInYear(iuranType, tahunTarget)) {
+    return `<span class="badge badge-nonaktif">Mulai ${MIN_TAHUN_KAS_SAMPAH}</span>`;
   }
   if ((rec && rec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
     return `<span class="badge badge-belum">Belum</span><div class="arrear-months">Jatuh tempo tgl 10</div>`;
@@ -374,6 +377,9 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
   const buildCard = (title, info) => {
     if (!info.enrolled) {
       return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Tidak Ikut</div></div>`;
+    }
+    if (info.notStarted) {
+      return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Mulai ${info.startYear || MIN_TAHUN_KAS_SAMPAH}</div></div>`;
     }
     if (info.count === 0) {
       return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value text-success">Lunas (Rp 0)</div></div>`;
@@ -410,6 +416,7 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
 
   const ketText = (enrolled, lunasList, info, nominalPerUnit, labelUnit) => {
     if (!enrolled) return '<span class="badge badge-nonaktif">Nonaktif / Tidak Ikut</span>';
+    if (info.notStarted) return `<span class="badge badge-nonaktif">Baru dimulai tahun ${info.startYear || MIN_TAHUN_KAS_SAMPAH}</span>`;
     const totalMasuk = lunasList.reduce((acc, i) => acc + Number(i.nominal || nominalPerUnit), 0);
     const tunggakanText = info.count > 0 ? `Tunggakan ${info.count} bln (${formatRupiah(info.amount)})` : 'Tidak ada tunggakan';
     return `${labelUnit} • Lunas ${lunasList.length}x (${formatRupiah(totalMasuk)}) • ${tunggakanText}`;
@@ -460,9 +467,9 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
     detailBulananBody.innerHTML += `
       <tr>
         <td><strong>${bulan}</strong></td>
-        <td>${renderDetailModalStatusCell(kasRec, bulan, tahunTarget, row.kas.enrolled, 'Iuran Kas Wajib')}</td>
-        <td>${renderDetailModalStatusCell(sampahRec, bulan, tahunTarget, row.sampah.enrolled, 'Iuran Sampah')}</td>
-        <td>${renderDetailModalStatusCell(agustusanRec, bulan, tahunTarget, row.agustusan.enrolled, 'Kematian & Agustusan')}</td>
+        <td>${renderDetailModalStatusCell(kasRec, bulan, tahunTarget, row.kas.enrolled, 'Iuran Kas Wajib', 'kas')}</td>
+        <td>${renderDetailModalStatusCell(sampahRec, bulan, tahunTarget, row.sampah.enrolled, 'Iuran Sampah', 'sampah')}</td>
+        <td>${renderDetailModalStatusCell(agustusanRec, bulan, tahunTarget, row.agustusan.enrolled, 'Kematian & Agustusan', 'agustusan')}</td>
       </tr>
     `;
   });
