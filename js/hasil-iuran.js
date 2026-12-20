@@ -50,7 +50,17 @@ const judulRekapBulanan = document.getElementById('judulRekapBulanan');
 const judulTunggakanHasil = document.getElementById('judulTunggakanHasil');
 const ringkasanTunggakanHasil = document.getElementById('ringkasanTunggakanHasil');
 const filterHanyaTunggakan = document.getElementById('filterHanyaTunggakan');
+const thDetailIndividu = document.getElementById('thDetailIndividu');
 const tunggakanIndividuBody = document.getElementById('tunggakanIndividuBody');
+
+const detailModalBackdrop = document.getElementById('detailModalBackdrop');
+const detailModalTitle = document.getElementById('detailModalTitle');
+const detailModalSubtitle = document.getElementById('detailModalSubtitle');
+const closeDetailModalBtn = document.getElementById('closeDetailModalBtn');
+const detailTunggakanGrid = document.getElementById('detailTunggakanGrid');
+const detailKeteranganGrid = document.getElementById('detailKeteranganGrid');
+const detailBulananBody = document.getElementById('detailBulananBody');
+const detailTransaksiBody = document.getElementById('detailTransaksiBody');
 
 filterBulan.value = bulanSekarang;
 
@@ -272,8 +282,15 @@ function renderTunggakanIndividu(tahunDipilih) {
   const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
   const kataKunci = (cariHasilInput ? cariHasilInput.value : '').trim().toLowerCase();
   const hanyaMenunggak = filterHanyaTunggakan ? filterHanyaTunggakan.checked : false;
+  const isSemuaMode = activeJenis === 'semua';
 
-  judulTunggakanHasil.textContent = `Tunggakan Iuran Per Individu (Tahun ${tahunTarget})`;
+  if (thDetailIndividu) {
+    thDetailIndividu.style.display = isSemuaMode ? '' : 'none';
+  }
+
+  judulTunggakanHasil.textContent = isSemuaMode
+    ? `Detail Iuran & Tanggungan Per Individu (Tahun ${tahunTarget})`
+    : `Tunggakan Iuran Per Individu (Tahun ${tahunTarget})`;
 
   const allArrears = computeAllIndividualArrears(datasets, tahunTarget);
   const totalNominalSemua = allArrears.reduce((acc, row) => acc + row.totalTunggakan, 0);
@@ -292,9 +309,10 @@ function renderTunggakanIndividu(tahunDipilih) {
   tunggakanIndividuBody.innerHTML = '';
 
   if (tersaring.length === 0) {
+    const colCount = isSemuaMode ? 7 : 6;
     tunggakanIndividuBody.innerHTML = `
       <tr>
-        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+        <td colspan="${colCount}" style="text-align: center; color: var(--text-muted); padding: 20px;">
           ${hanyaMenunggak ? 'Tidak ada warga yang menunggak pada periode ini.' : 'Belum ada data warga untuk ditampilkan.'}
         </td>
       </tr>
@@ -305,6 +323,9 @@ function renderTunggakanIndividu(tahunDipilih) {
   tersaring.forEach((row) => {
     const totalClass = row.totalTunggakan > 0 ? 'text-danger' : 'text-success';
     const totalText = row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)';
+    const detailCell = isSemuaMode
+      ? `<td class="no-print"><button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${encodeURIComponent(row.ownerKey)}')">Detail</button></td>`
+      : '';
 
     tunggakanIndividuBody.innerHTML += `
       <tr>
@@ -314,10 +335,191 @@ function renderTunggakanIndividu(tahunDipilih) {
         <td>${renderArrearCellHtml(row.sampah)}</td>
         <td>${renderArrearCellHtml(row.agustusan)}</td>
         <td class="${totalClass}">${totalText}</td>
+        ${detailCell}
       </tr>
     `;
   });
 }
+
+function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultKet) {
+  if (rec && rec.status !== 'Belum') {
+    const tgl = rec.tanggal ? formatTanggalId(rec.tanggal) : '-';
+    const ket = rec.keterangan ? ` • ${escapeHtml(rec.keterangan)}` : ` • ${escapeHtml(defaultKet)}`;
+    return `<span class="badge badge-lunas">Lunas</span><div class="arrear-months">${tgl}${ket}</div>`;
+  }
+  if (!enrolled) {
+    return `<span class="badge badge-nonaktif">Tidak Ikut</span>`;
+  }
+  if ((rec && rec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
+    return `<span class="badge badge-belum">Belum</span><div class="arrear-months">Jatuh tempo tgl 10</div>`;
+  }
+  return `<span style="color: var(--text-muted); font-size: 0.82rem;">Belum Jatuh Tempo</span>`;
+}
+
+window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
+  const ownerKey = decodeURIComponent(encodedOwnerKey || '');
+  const tahunDipilih = filterTahun.value;
+  const tahunTarget = explicitTahun || (tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih);
+
+  const allArrears = computeAllIndividualArrears(datasets, tahunTarget);
+  const row = allArrears.find((r) => r.ownerKey === ownerKey);
+  if (!row) return;
+
+  const targetWarga = row.wargaObj || { noRumah: row.noRumah, nama: row.nama };
+
+  detailModalTitle.textContent = `Detail Iuran & Tanggungan — ${row.noRumah} (${row.nama})`;
+  detailModalSubtitle.textContent = `Tahun ${tahunTarget} | Ringkasan keterangan setiap iuran dan tanggungan individu`;
+
+  // 1. Tanggungan Per Individu (4 mini cards)
+  const buildCard = (title, info) => {
+    if (!info.enrolled) {
+      return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Tidak Ikut</div></div>`;
+    }
+    if (info.count === 0) {
+      return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value text-success">Lunas (Rp 0)</div></div>`;
+    }
+    return `<div class="arrear-mini-card has-debt"><div class="arrear-mini-title">${title} (${info.count} bln)</div><div class="arrear-mini-value">${formatRupiah(info.amount)}</div><div class="arrear-months">${escapeHtml(info.months.join(', '))}</div></div>`;
+  };
+
+  detailTunggakanGrid.innerHTML = `
+    ${buildCard('Tanggungan Kas', row.kas)}
+    ${buildCard('Tanggungan Sampah', row.sampah)}
+    ${buildCard('Tanggungan Agustusan', row.agustusan)}
+    <div class="arrear-mini-card total-debt">
+      <div class="arrear-mini-title">Total Tanggungan (${tahunTarget})</div>
+      <div class="arrear-mini-value">${row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)'}</div>
+    </div>
+  `;
+
+  // 2. Keterangan Setiap Iuran
+  const kasLunasItems = datasets.data_kas.filter(
+    (i) => isSameOwnerOrHouse(i, targetWarga) && (i.jenis || 'kas') === 'kas' && getKasYear(i) === tahunTarget && i.status !== 'Belum'
+  );
+  const lainLainItems = datasets.data_kas.filter(
+    (i) => isSameOwnerOrHouse(i, targetWarga) && i.jenis === 'lain_lain' && getKasYear(i) === tahunTarget
+  );
+  const sampahLunasItems = datasets.data_sampah.filter((i) => {
+    const p = getBulanTahunFromDate(i.tanggal);
+    return isSameOwnerOrHouse(i, targetWarga) && p.tahun === tahunTarget && i.status !== 'Belum';
+  });
+  const agustusanLunasItems = datasets.data_agustusan.filter((i) => {
+    const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+    const p = getBulanTahunFromDate(tgl);
+    return isSameOwnerOrHouse(i, targetWarga) && p.tahun === tahunTarget && i.status !== 'Belum';
+  });
+
+  const ketText = (enrolled, lunasList, info, nominalPerUnit, labelUnit) => {
+    if (!enrolled) return '<span class="badge badge-nonaktif">Nonaktif / Tidak Ikut</span>';
+    const totalMasuk = lunasList.reduce((acc, i) => acc + Number(i.nominal || nominalPerUnit), 0);
+    const tunggakanText = info.count > 0 ? `Tunggakan ${info.count} bln (${formatRupiah(info.amount)})` : 'Tidak ada tunggakan';
+    return `${labelUnit} • Lunas ${lunasList.length}x (${formatRupiah(totalMasuk)}) • ${tunggakanText}`;
+  };
+
+  const lainHtml = lainLainItems.length > 0
+    ? lainLainItems.map((i) => `${escapeHtml(i.keterangan || 'Tambahan')} (${formatRupiah(i.nominal)}, ${escapeHtml(i.status || 'Lunas')})`).join('; ')
+    : 'Tidak ada iuran tambahan lain-lain';
+
+  detailKeteranganGrid.innerHTML = `
+    <div class="stat-row">
+      <span><strong>Kas Bulanan</strong></span>
+      <span>${ketText(row.kas.enrolled, kasLunasItems, row.kas, IURAN_KAS_PASTI, `Wajib ${formatRupiah(IURAN_KAS_PASTI)}/bln`)}</span>
+    </div>
+    <div class="stat-row">
+      <span><strong>Iuran Sampah</strong></span>
+      <span>${ketText(row.sampah.enrolled, sampahLunasItems, row.sampah, IURAN_SAMPAH_PASTI, `Wajib ${formatRupiah(IURAN_SAMPAH_PASTI)}/bln`)}</span>
+    </div>
+    <div class="stat-row">
+      <span><strong>Kematian &amp; Agustusan</strong></span>
+      <span>${ketText(row.agustusan.enrolled, agustusanLunasItems, row.agustusan, IURAN_AGUSTUSAN_PASTI, `Wajib ${formatRupiah(IURAN_AGUSTUSAN_PASTI)}`)}</span>
+    </div>
+    <div class="stat-row">
+      <span><strong>Iuran Lain-lain (Masuk Kas)</strong></span>
+      <span>${lainHtml}</span>
+    </div>
+  `;
+
+  // 3. Status & Keterangan Bulanan (Januari - Desember)
+  detailBulananBody.innerHTML = '';
+  daftarBulan.forEach((bulan) => {
+    const kasRec = datasets.data_kas.find(
+      (i) => isSameOwnerOrHouse(i, targetWarga)
+        && (i.jenis || 'kas') === 'kas'
+        && (i.bulan || bulanSekarang) === bulan
+        && getKasYear(i) === tahunTarget
+    );
+    const sampahRec = datasets.data_sampah.find((i) => {
+      const p = getBulanTahunFromDate(i.tanggal);
+      return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
+    });
+    const agustusanRec = datasets.data_agustusan.find((i) => {
+      const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+      const p = getBulanTahunFromDate(tgl);
+      return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
+    });
+
+    detailBulananBody.innerHTML += `
+      <tr>
+        <td><strong>${bulan}</strong></td>
+        <td>${renderDetailModalStatusCell(kasRec, bulan, tahunTarget, row.kas.enrolled, 'Iuran Kas Wajib')}</td>
+        <td>${renderDetailModalStatusCell(sampahRec, bulan, tahunTarget, row.sampah.enrolled, 'Iuran Sampah')}</td>
+        <td>${renderDetailModalStatusCell(agustusanRec, bulan, tahunTarget, row.agustusan.enrolled, 'Kematian & Agustusan')}</td>
+      </tr>
+    `;
+  });
+
+  // 4. Riwayat & Keterangan Transaksi Individu
+  const allPersonalIncome = normalizeIncomeByJenis('semua')
+    .filter((item) => isSameOwnerOrHouse(item, targetWarga) && String(item.tahun) === tahunTarget)
+    .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
+
+  detailTransaksiBody.innerHTML = '';
+  if (allPersonalIncome.length === 0) {
+    detailTransaksiBody.innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 16px;">
+          Belum ada catatan transaksi iuran untuk warga ini di tahun ${tahunTarget}.
+        </td>
+      </tr>
+    `;
+  } else {
+    allPersonalIncome.forEach((item) => {
+      const badgeClass = item.status === 'Belum' ? 'badge-belum' : 'badge-lunas';
+      const nominalText = item.status === 'Belum' ? formatRupiah(0) : formatRupiah(item.nominal);
+      const tglText = item.tanggal ? formatTanggalId(item.tanggal) : '-';
+      detailTransaksiBody.innerHTML += `
+        <tr>
+          <td>${escapeHtml(item.jenisLabel)}</td>
+          <td>${escapeHtml(item.bulan)}</td>
+          <td>${tglText}</td>
+          <td>${nominalText}</td>
+          <td><span class="badge ${badgeClass}">${escapeHtml(item.status)}</span></td>
+        </tr>
+      `;
+    });
+  }
+
+  detailModalBackdrop.classList.add('open');
+};
+
+function closeDetailModal() {
+  if (detailModalBackdrop) {
+    detailModalBackdrop.classList.remove('open');
+  }
+}
+
+if (closeDetailModalBtn) {
+  closeDetailModalBtn.addEventListener('click', closeDetailModal);
+}
+if (detailModalBackdrop) {
+  detailModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === detailModalBackdrop) closeDetailModal();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && detailModalBackdrop && detailModalBackdrop.classList.contains('open')) {
+    closeDetailModal();
+  }
+});
 
 function renderHasil() {
   syncActiveTabUI();
@@ -381,6 +583,9 @@ function renderHasil() {
     const badgeClass = item.status === 'Belum' ? 'badge-belum' : 'badge-lunas';
     const nominalText = item.status === 'Belum' ? formatRupiah(0) : formatRupiah(item.nominal);
     const tglText = item.tanggal ? formatTanggalId(item.tanggal) : '-';
+    const detailBtn = activeJenis === 'semua'
+      ? `<button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${encodeURIComponent(getOwnerOrHouseKey(item))}', '${escapeHtml(item.tahun)}')">Detail</button> `
+      : '';
 
     hasilTableBody.innerHTML += `
       <tr>
@@ -393,7 +598,7 @@ function renderHasil() {
         <td>${nominalText}</td>
         <td><span class="badge ${badgeClass}">${escapeHtml(item.status)}</span></td>
         <td class="no-print">
-          <button class="btn btn-warning" onclick="editHasil('${item.tableKey}', ${item.originalIndex})">Edit</button>
+          ${detailBtn}<button class="btn btn-warning" onclick="editHasil('${item.tableKey}', ${item.originalIndex})">Edit</button>
           <button class="btn btn-danger" onclick="hapusHasil('${item.tableKey}', ${item.originalIndex})">Hapus</button>
         </td>
       </tr>

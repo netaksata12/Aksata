@@ -1408,9 +1408,110 @@ body.report-page {
   }
 }
 
+/* Modal Detail Iuran & Tanggungan Individu (Submenu Semua Iuran) */
+.btn-detail {
+  background: var(--black);
+  color: var(--gold);
+  border: 1px solid var(--gold);
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+.btn-detail:hover {
+  background: var(--gold);
+  color: var(--black);
+}
+
+.detail-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 11, 14, 0.72);
+  z-index: 2100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.detail-modal-backdrop.open {
+  display: flex;
+}
+
+.detail-modal {
+  background: var(--white);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  border-radius: 14px;
+  width: 100%;
+  max-width: 880px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.detail-modal-header {
+  background: linear-gradient(135deg, #0b0b0e 0%, #18181d 100%);
+  color: var(--white);
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--gold);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.detail-modal-header h3 {
+  color: var(--gold);
+  font-size: 1.08rem;
+  margin-bottom: 2px;
+}
+
+.detail-modal-header p {
+  font-size: 0.82rem;
+  color: #d4d4d8;
+}
+
+.detail-modal-close {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--white);
+  border: 1px solid var(--black-border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.detail-modal-close:hover {
+  background: var(--gold);
+  color: var(--black);
+  border-color: var(--gold);
+}
+
+.detail-modal-body {
+  padding: 20px 22px;
+  overflow-y: auto;
+}
+
+.detail-section-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin: 16px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 768px) {
+  .detail-modal-body {
+    padding: 14px 16px;
+  }
+}
+
 /* Mode Print PDF */
 @media print {
-  .sidebar, .top-bar, .mobile-topbar, .sidebar-backdrop, .app-toast, .no-print { display: none !important; }
+  .sidebar, .top-bar, .mobile-topbar, .sidebar-backdrop, .app-toast, .detail-modal-backdrop, .no-print { display: none !important; }
   body { background: #ffffff; }
   .main-content, .report-container { padding: 0; max-width: 100%; }
   .card { box-shadow: none; border: 1px solid #d4d4d8; break-inside: avoid; }

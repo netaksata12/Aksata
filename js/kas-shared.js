@@ -492,6 +492,8 @@ function computeWargaArrears(warga, datasets, tahunTarget) {
   );
 
   return {
+    ownerKey: warga.key || getOwnerOrHouseKey(warga),
+    wargaObj: warga,
     noRumah: warga.noRumah,
     nama: warga.nama,
     kas,
