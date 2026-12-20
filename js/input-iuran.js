@@ -10,7 +10,8 @@ const submitBtn = document.getElementById('submitBtn');
 const cancelEditBtn = document.getElementById('cancelEditBtn');
 const feedbackEl = document.getElementById('iuranFormFeedback');
 
-const bulanInput = document.getElementById('bulanIuran');
+const bulanAwalInput = document.getElementById('bulanAwalIuran');
+const bulanAkhirInput = document.getElementById('bulanAkhirIuran');
 const tahunInput = document.getElementById('tahunIuran');
 const tanggalInput = document.getElementById('tanggalIuran');
 const statusInput = document.getElementById('statusIuran');
@@ -28,9 +29,29 @@ const totalPreviewEl = document.getElementById('totalNominalPreview');
 
 const allCheckboxes = [chkKas, chkSampah, chkAgustusan, chkLainLain];
 
-bulanInput.value = bulanSekarang;
+bulanAwalInput.value = bulanSekarang;
+bulanAkhirInput.value = bulanSekarang;
 tahunInput.value = tahunSekarang;
 tanggalInput.value = getTodayIsoDate();
+
+function getSelectedMonthRange() {
+  const startIdx = daftarBulan.indexOf(bulanAwalInput.value);
+  const endIdx = daftarBulan.indexOf(bulanAkhirInput.value);
+  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
+    return [];
+  }
+  return daftarBulan.slice(startIdx, endIdx + 1);
+}
+
+function buildIsoDateForPeriod(tahunVal, bulanName, referenceIsoDate) {
+  const bulanIdx = daftarBulan.indexOf(bulanName);
+  const y = Number(tahunVal) || tahunSekarang;
+  const refParts = String(referenceIsoDate || '').split('-');
+  const refDay = refParts.length === 3 ? Number(refParts[2]) : new Date().getDate();
+  const maxDay = new Date(y, bulanIdx + 1, 0).getDate();
+  const safeDay = Math.min(Math.max(refDay || 1, 1), maxDay);
+  return `${y}-${String(bulanIdx + 1).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+}
 
 function syncCheckboxVisuals() {
   allCheckboxes.forEach((cb) => {
@@ -43,19 +64,43 @@ function syncCheckboxVisuals() {
   nominalLainInput.required = isLainChecked;
   keteranganLainInput.required = isLainChecked;
 
+  const monthsRange = getSelectedMonthRange();
+  const isEditingMode = Boolean(editTableInput.value);
+  const monthCount = isEditingMode ? 1 : monthsRange.length;
+
   const parts = [];
   let total = 0;
+
+  if (monthCount === 0 && !isEditingMode) {
+    rincianPreviewEl.textContent = 'Rentang tidak valid: Bulan Akhir harus >= Bulan Awal';
+    totalPreviewEl.textContent = 'Total: Rp 0';
+    return;
+  }
+
+  const rangeTag = !isEditingMode && monthCount > 1
+    ? ` [${bulanAwalInput.value} - ${bulanAkhirInput.value}, ${monthCount} bln]`
+    : '';
+
   if (chkKas.checked) {
-    parts.push(`Kas (${formatRupiah(IURAN_KAS_PASTI)})`);
-    total += IURAN_KAS_PASTI;
+    const subTotal = IURAN_KAS_PASTI * monthCount;
+    parts.push(monthCount > 1
+      ? `Kas (${monthCount} × ${formatRupiah(IURAN_KAS_PASTI)} = ${formatRupiah(subTotal)})`
+      : `Kas (${formatRupiah(IURAN_KAS_PASTI)})`);
+    total += subTotal;
   }
   if (chkSampah.checked) {
-    parts.push(`Sampah (${formatRupiah(IURAN_SAMPAH_PASTI)})`);
-    total += IURAN_SAMPAH_PASTI;
+    const subTotal = IURAN_SAMPAH_PASTI * monthCount;
+    parts.push(monthCount > 1
+      ? `Sampah (${monthCount} × ${formatRupiah(IURAN_SAMPAH_PASTI)} = ${formatRupiah(subTotal)})`
+      : `Sampah (${formatRupiah(IURAN_SAMPAH_PASTI)})`);
+    total += subTotal;
   }
   if (chkAgustusan.checked) {
-    parts.push(`Kematian & Agustusan (${formatRupiah(IURAN_AGUSTUSAN_PASTI)})`);
-    total += IURAN_AGUSTUSAN_PASTI;
+    const subTotal = IURAN_AGUSTUSAN_PASTI * monthCount;
+    parts.push(monthCount > 1
+      ? `Kematian & Agustusan (${monthCount} × ${formatRupiah(IURAN_AGUSTUSAN_PASTI)} = ${formatRupiah(subTotal)})`
+      : `Kematian & Agustusan (${formatRupiah(IURAN_AGUSTUSAN_PASTI)})`);
+    total += subTotal;
   }
   if (chkLainLain.checked) {
     const nomLain = Number(nominalLainInput.value || 0);
@@ -63,12 +108,25 @@ function syncCheckboxVisuals() {
     total += nomLain;
   }
 
-  rincianPreviewEl.textContent = parts.length > 0 ? `Dipilih: ${parts.join(' + ')}` : 'Belum ada jenis iuran dipilih';
+  rincianPreviewEl.textContent = parts.length > 0
+    ? `Dipilih${rangeTag}: ${parts.join(' + ')}`
+    : 'Belum ada jenis iuran dipilih';
   totalPreviewEl.textContent = `Total: ${formatRupiah(total)}`;
 }
 
 allCheckboxes.forEach((cb) => cb.addEventListener('change', syncCheckboxVisuals));
 nominalLainInput.addEventListener('input', syncCheckboxVisuals);
+bulanAwalInput.addEventListener('change', () => {
+  if (!editTableInput.value) {
+    const startIdx = daftarBulan.indexOf(bulanAwalInput.value);
+    const endIdx = daftarBulan.indexOf(bulanAkhirInput.value);
+    if (endIdx < startIdx) {
+      bulanAkhirInput.value = bulanAwalInput.value;
+    }
+  }
+  syncCheckboxVisuals();
+});
+bulanAkhirInput.addEventListener('change', syncCheckboxVisuals);
 
 const DEFAULT_DESC = {
   kas: 'Iuran wajib Rp 5.000 / bulan',
@@ -143,7 +201,9 @@ function resetIuranForm() {
   formTitle.textContent = 'Form Input Iuran';
   setAllCheckboxesDisabled(false);
 
-  bulanInput.value = bulanSekarang;
+  bulanAwalInput.value = bulanSekarang;
+  bulanAkhirInput.value = bulanSekarang;
+  bulanAkhirInput.disabled = false;
   tahunInput.value = tahunSekarang;
   tanggalInput.value = getTodayIsoDate();
   statusInput.value = 'Lunas';
@@ -175,7 +235,10 @@ function loadEditFromQuery() {
   const tgl = item.tanggal || (item.tahun ? `${item.tahun}-08-17` : getTodayIsoDate());
   tanggalInput.value = tgl;
   const period = getBulanTahunFromDate(tgl);
-  bulanInput.value = item.bulan || period.bulan;
+  const targetBulan = item.bulan || period.bulan;
+  bulanAwalInput.value = targetBulan;
+  bulanAkhirInput.value = targetBulan;
+  bulanAkhirInput.disabled = true;
   tahunInput.value = item.tahun || period.tahun;
   statusInput.value = item.status || 'Lunas';
 
@@ -233,7 +296,8 @@ iuranForm.addEventListener('submit', async (e) => {
 
   const noRumahVal = document.getElementById('noRumah').value.trim();
   const namaVal = document.getElementById('namaWarga').value.trim();
-  const bulanVal = bulanInput.value;
+  const bulanAwalVal = bulanAwalInput.value;
+  const bulanAkhirVal = bulanAkhirInput.value;
   const tahunVal = String(tahunInput.value).trim() || String(tahunSekarang);
   const tanggalVal = tanggalInput.value;
   const statusVal = statusInput.value;
@@ -248,7 +312,7 @@ iuranForm.addEventListener('submit', async (e) => {
       dataKas[editIdx] = {
         noRumah: noRumahVal,
         nama: namaVal,
-        bulan: bulanVal,
+        bulan: bulanAwalVal,
         tahun: tahunVal,
         tanggal: tanggalVal,
         nominal: isLain ? Number(nominalLainInput.value) : IURAN_KAS_PASTI,
@@ -282,7 +346,14 @@ iuranForm.addEventListener('submit', async (e) => {
     return;
   }
 
-  // Mode Input Baru (bisa centang banyak sekaligus)
+  const monthsInRange = getSelectedMonthRange();
+  if (monthsInRange.length === 0) {
+    alert('Bulan Akhir tidak boleh lebih kecil dari Bulan Awal!');
+    bulanAkhirInput.focus();
+    return;
+  }
+
+  // Mode Input Baru (mendukung range bulan & centang banyak jenis sekaligus)
   const savedLabels = [];
   const skippedLabels = [];
   let kasChanged = false;
@@ -307,26 +378,32 @@ iuranForm.addEventListener('submit', async (e) => {
   }
 
   if (chkKas.checked) {
-    const kasItem = {
-      noRumah: noRumahVal,
-      nama: namaVal,
-      bulan: bulanVal,
-      tahun: tahunVal,
-      tanggal: tanggalVal,
-      nominal: IURAN_KAS_PASTI,
-      status: statusVal,
-      jenis: 'kas',
-      keterangan: 'Iuran Kas Wajib'
-    };
-    const res = upsertMandatory(
-      dataKas,
-      kasItem,
-      (item) => item.bulan === bulanVal && String(item.tahun || tahunSekarang) === tahunVal && (item.jenis || 'kas') === 'kas',
-      'Kas'
-    );
-    if (res === 'saved') {
-      kasChanged = true;
-      savedLabels.push(`Kas (${formatRupiah(IURAN_KAS_PASTI)})`);
+    let savedKasMonths = 0;
+    monthsInRange.forEach((bulanItem) => {
+      const kasItem = {
+        noRumah: noRumahVal,
+        nama: namaVal,
+        bulan: bulanItem,
+        tahun: tahunVal,
+        tanggal: tanggalVal,
+        nominal: IURAN_KAS_PASTI,
+        status: statusVal,
+        jenis: 'kas',
+        keterangan: 'Iuran Kas Wajib'
+      };
+      const res = upsertMandatory(
+        dataKas,
+        kasItem,
+        (item) => item.bulan === bulanItem && String(item.tahun || tahunSekarang) === tahunVal && (item.jenis || 'kas') === 'kas',
+        `Kas (${bulanItem})`
+      );
+      if (res === 'saved') {
+        kasChanged = true;
+        savedKasMonths += 1;
+      }
+    });
+    if (savedKasMonths > 0) {
+      savedLabels.push(`Kas ${savedKasMonths} bln (${formatRupiah(IURAN_KAS_PASTI * savedKasMonths)})`);
     }
   }
 
@@ -336,7 +413,7 @@ iuranForm.addEventListener('submit', async (e) => {
     dataKas.push({
       noRumah: noRumahVal,
       nama: namaVal,
-      bulan: bulanVal,
+      bulan: bulanAwalVal,
       tahun: tahunVal,
       tanggal: tanggalVal,
       nominal: nominalLain,
@@ -349,51 +426,75 @@ iuranForm.addEventListener('submit', async (e) => {
   }
 
   if (chkSampah.checked) {
-    const sampahItem = {
-      noRumah: noRumahVal,
-      nama: namaVal,
-      nominal: IURAN_SAMPAH_PASTI,
-      tanggal: tanggalVal,
-      status: statusVal
-    };
-    const period = getBulanTahunFromDate(tanggalVal);
-    const res = upsertMandatory(
-      dataSampah,
-      sampahItem,
-      (item) => {
-        const p = getBulanTahunFromDate(item.tanggal);
-        return p.bulan === period.bulan && p.tahun === period.tahun;
-      },
-      'Sampah'
-    );
-    if (res === 'saved') {
-      sampahChanged = true;
-      savedLabels.push(`Sampah (${formatRupiah(IURAN_SAMPAH_PASTI)})`);
+    let savedSampahMonths = 0;
+    const tanggalRefPeriod = getBulanTahunFromDate(tanggalVal);
+    monthsInRange.forEach((bulanItem) => {
+      const tglPeriode = (monthsInRange.length === 1
+        && tanggalRefPeriod.bulan === bulanItem
+        && tanggalRefPeriod.tahun === tahunVal)
+        ? tanggalVal
+        : buildIsoDateForPeriod(tahunVal, bulanItem, tanggalVal);
+
+      const sampahItem = {
+        noRumah: noRumahVal,
+        nama: namaVal,
+        nominal: IURAN_SAMPAH_PASTI,
+        tanggal: tglPeriode,
+        status: statusVal
+      };
+      const res = upsertMandatory(
+        dataSampah,
+        sampahItem,
+        (item) => {
+          const p = getBulanTahunFromDate(item.tanggal);
+          return p.bulan === bulanItem && p.tahun === tahunVal;
+        },
+        `Sampah (${bulanItem})`
+      );
+      if (res === 'saved') {
+        sampahChanged = true;
+        savedSampahMonths += 1;
+      }
+    });
+    if (savedSampahMonths > 0) {
+      savedLabels.push(`Sampah ${savedSampahMonths} bln (${formatRupiah(IURAN_SAMPAH_PASTI * savedSampahMonths)})`);
     }
   }
 
   if (chkAgustusan.checked) {
-    const agustusanItem = {
-      noRumah: noRumahVal,
-      nama: namaVal,
-      nominal: IURAN_AGUSTUSAN_PASTI,
-      tanggal: tanggalVal,
-      status: statusVal
-    };
-    const period = getBulanTahunFromDate(tanggalVal);
-    const res = upsertMandatory(
-      dataAgustusan,
-      agustusanItem,
-      (item) => {
-        const tgl = item.tanggal || (item.tahun ? `${item.tahun}-08-17` : '');
-        const p = getBulanTahunFromDate(tgl);
-        return p.bulan === period.bulan && p.tahun === period.tahun;
-      },
-      'Kematian & Agustusan'
-    );
-    if (res === 'saved') {
-      agustusanChanged = true;
-      savedLabels.push(`Kematian & Agustusan (${formatRupiah(IURAN_AGUSTUSAN_PASTI)})`);
+    let savedAgustusanMonths = 0;
+    const tanggalRefPeriod = getBulanTahunFromDate(tanggalVal);
+    monthsInRange.forEach((bulanItem) => {
+      const tglPeriode = (monthsInRange.length === 1
+        && tanggalRefPeriod.bulan === bulanItem
+        && tanggalRefPeriod.tahun === tahunVal)
+        ? tanggalVal
+        : buildIsoDateForPeriod(tahunVal, bulanItem, tanggalVal);
+
+      const agustusanItem = {
+        noRumah: noRumahVal,
+        nama: namaVal,
+        nominal: IURAN_AGUSTUSAN_PASTI,
+        tanggal: tglPeriode,
+        status: statusVal
+      };
+      const res = upsertMandatory(
+        dataAgustusan,
+        agustusanItem,
+        (item) => {
+          const tgl = item.tanggal || (item.tahun ? `${item.tahun}-08-17` : '');
+          const p = getBulanTahunFromDate(tgl);
+          return p.bulan === bulanItem && p.tahun === tahunVal;
+        },
+        `Kematian & Agustusan (${bulanItem})`
+      );
+      if (res === 'saved') {
+        agustusanChanged = true;
+        savedAgustusanMonths += 1;
+      }
+    });
+    if (savedAgustusanMonths > 0) {
+      savedLabels.push(`Kematian & Agustusan ${savedAgustusanMonths} bln (${formatRupiah(IURAN_AGUSTUSAN_PASTI * savedAgustusanMonths)})`);
     }
   }
 
@@ -412,18 +513,23 @@ iuranForm.addEventListener('submit', async (e) => {
   }
 
   resetIuranForm();
-  bulanInput.value = bulanVal;
+  bulanAwalInput.value = bulanAwalVal;
+  bulanAkhirInput.value = bulanAkhirVal;
   tahunInput.value = tahunVal;
   tanggalInput.value = tanggalVal;
+  syncCheckboxVisuals();
 
+  const rangeLabel = monthsInRange.length > 1
+    ? `${bulanAwalVal}–${bulanAkhirVal} ${tahunVal}`
+    : `${bulanAwalVal} ${tahunVal}`;
   const skipNote = skippedLabels.length > 0
     ? `<br><span style="color: #b45309;">Dilewati (1 pemilik bayar 1x): ${skippedLabels.map(escapeHtml).join('; ')}</span>`
     : '';
   feedbackEl.style.color = '#166534';
-  feedbackEl.innerHTML = `Berhasil menyimpan iuran ${escapeHtml(noRumahVal)} (${escapeHtml(namaVal)}): ${savedLabels.map(escapeHtml).join(', ')}. <a href="hasil.html" style="color: var(--gold-dark); text-decoration: underline;">Lihat Hasil Iuran</a>${skipNote}`;
+  feedbackEl.innerHTML = `Berhasil menyimpan iuran ${escapeHtml(noRumahVal)} (${escapeHtml(namaVal)}) periode ${escapeHtml(rangeLabel)}: ${savedLabels.map(escapeHtml).join(', ')}. <a href="hasil.html" style="color: var(--gold-dark); text-decoration: underline;">Lihat Hasil Iuran</a>${skipNote}`;
   feedbackEl.style.display = 'block';
   if (typeof window.showToast === 'function') {
-    window.showToast(`Iuran ${noRumahVal} berhasil disimpan`, 3000);
+    window.showToast(`Iuran ${noRumahVal} (${rangeLabel}) berhasil disimpan`, 3000);
   }
 });
 
