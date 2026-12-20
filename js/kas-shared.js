@@ -43,8 +43,10 @@ function sortByNoRumah(list) {
   return (list || []).slice().sort((a, b) => compareNoRumah(a && a.noRumah, b && b.noRumah));
 }
 
+const RUPIAH_FORMATTER = new Intl.NumberFormat('id-ID');
+
 function formatRupiah(nominal) {
-  return `Rp ${Number(nominal || 0).toLocaleString('id-ID')}`;
+  return `Rp ${RUPIAH_FORMATTER.format(Number(nominal || 0))}`;
 }
 
 function getTodayIsoDate() {
@@ -273,6 +275,32 @@ function getOwnerOrHouseKey(item) {
   return `house:${String((item && item.noRumah) || '').trim().toLowerCase()}`;
 }
 
+function getPeriodIndex(tahun, bulanName) {
+  const y = Number(tahun);
+  const m = daftarBulan.indexOf(bulanName);
+  if (!y || m === -1) return -1;
+  return y * 12 + m;
+}
+
+function getEntryPeriodIndex(tanggalMasuk) {
+  if (!tanggalMasuk || !String(tanggalMasuk).includes('-')) return -1;
+  const parts = String(tanggalMasuk).split('-');
+  const y = Number(parts[0]);
+  const m = Number(parts[1]) - 1;
+  if (!y || m < 0 || m > 11) return -1;
+  return y * 12 + m;
+}
+
+function isPeriodEligibleForWarga(warga, tahun, bulanName) {
+  if (!warga || !warga.tanggalMasuk) return true;
+  const entryIdx = getEntryPeriodIndex(warga.tanggalMasuk);
+  if (entryIdx === -1) return true;
+  if (tahun === 'Semua' || bulanName === 'Semua') return true;
+  const periodIdx = getPeriodIndex(tahun, bulanName);
+  if (periodIdx === -1) return true;
+  return periodIdx >= entryIdx;
+}
+
 function getUniqueBillableWarga(rawWargaList, iuranType = null) {
   const active = sortByNoRumah((rawWargaList || []).filter((w) => w && w.noRumah && w.status !== 'Kosong'));
   const map = new Map();
@@ -280,6 +308,7 @@ function getUniqueBillableWarga(rawWargaList, iuranType = null) {
     const key = getOwnerOrHouseKey(w);
     const rumahTrim = String(w.noRumah || '').trim();
     const wargaIuran = getWargaActiveIuran(w);
+    const tglMasuk = String(w.tanggalMasuk || '').trim();
     if (!map.has(key)) {
       map.set(key, {
         key,
@@ -287,6 +316,7 @@ function getUniqueBillableWarga(rawWargaList, iuranType = null) {
         houses: [rumahTrim],
         nama: String(w.nama || '').trim(),
         status: w.status,
+        tanggalMasuk: tglMasuk,
         iuranList: [...wargaIuran]
       });
     } else {
@@ -295,6 +325,9 @@ function getUniqueBillableWarga(rawWargaList, iuranType = null) {
         existing.houses.push(rumahTrim);
         existing.houses.sort(compareNoRumah);
         existing.noRumah = existing.houses.join(', ');
+      }
+      if (tglMasuk && (!existing.tanggalMasuk || tglMasuk < existing.tanggalMasuk)) {
+        existing.tanggalMasuk = tglMasuk;
       }
       wargaIuran.forEach((t) => {
         if (!existing.iuranList.includes(t)) {
@@ -322,6 +355,12 @@ function isSameOwnerOrHouse(item, targetWarga) {
     || itemRumah === String((targetWarga && targetWarga.noRumah) || '').trim().toLowerCase();
 }
 
+const _autoMarkCache = new Set();
+
+function resetAutoMarkCache() {
+  _autoMarkCache.clear();
+}
+
 function autoMarkUnpaidForPeriod(bulan, tahun, targetTables = ['kas', 'sampah', 'agustusan']) {
   if (!bulan || bulan === 'Semua' || !tahun || tahun === 'Semua') {
     return { kasAdded: 0, sampahAdded: 0, agustusanAdded: 0 };
@@ -330,12 +369,18 @@ function autoMarkUnpaidForPeriod(bulan, tahun, targetTables = ['kas', 'sampah', 
     return { kasAdded: 0, sampahAdded: 0, agustusanAdded: 0 };
   }
 
-  const rawWarga = JSON.parse(localStorage.getItem('data_warga')) || [];
-  const dataWargaKas = getUniqueBillableWarga(rawWarga, 'kas');
-  const dataWargaSampah = getUniqueBillableWarga(rawWarga, 'sampah');
-  const dataWargaAgustusan = getUniqueBillableWarga(rawWarga, 'agustusan');
+  const cacheKey = `${tahun}|${bulan}|${targetTables.join(',')}`;
+  if (_autoMarkCache.has(cacheKey)) {
+    return { kasAdded: 0, sampahAdded: 0, agustusanAdded: 0 };
+  }
+  _autoMarkCache.add(cacheKey);
 
+  const rawWarga = JSON.parse(localStorage.getItem('data_warga')) || [];
   const tahunStr = String(tahun);
+  const dataWargaKas = getUniqueBillableWarga(rawWarga, 'kas').filter((w) => isPeriodEligibleForWarga(w, tahunStr, bulan));
+  const dataWargaSampah = getUniqueBillableWarga(rawWarga, 'sampah').filter((w) => isPeriodEligibleForWarga(w, tahunStr, bulan));
+  const dataWargaAgustusan = getUniqueBillableWarga(rawWarga, 'agustusan').filter((w) => isPeriodEligibleForWarga(w, tahunStr, bulan));
+
   const endDateStr = getEndOfMonthIsoDate(tahunStr, bulan);
   let kasAdded = 0;
   let sampahAdded = 0;
@@ -441,16 +486,73 @@ function autoMarkLatestEndedMonth(targetTables = ['kas', 'sampah', 'agustusan'])
   return autoMarkUnpaidForPeriod(latest.bulan, latest.tahun, targetTables);
 }
 
-function computeWargaArrears(warga, datasets, tahunTarget) {
-  const tahunStr = String(tahunTarget || tahunSekarang);
+function buildIuranLookupMaps(datasets) {
   const dataKas = datasets.data_kas || datasets.dataKas || [];
   const dataSampah = datasets.data_sampah || datasets.dataSampah || [];
   const dataAgustusan = datasets.data_agustusan || datasets.dataAgustusan || [];
 
+  const kasMap = new Map();
+  const sampahMap = new Map();
+  const agustusanMap = new Map();
+
+  function put(map, item, tahun, bulan) {
+    const owner = normalizeOwnerName(item && item.nama);
+    const rumah = String((item && item.noRumah) || '').trim().toLowerCase();
+    const putOne = (idKey) => {
+      const k = `${idKey}|${tahun}|${bulan}`;
+      const prev = map.get(k);
+      if (!prev || (prev.status === 'Belum' && item.status !== 'Belum')) {
+        map.set(k, item);
+      }
+    };
+    if (owner) putOne(`owner:${owner}`);
+    if (rumah) putOne(`house:${rumah}`);
+  }
+
+  dataKas.forEach((i) => {
+    if ((i.jenis || 'kas') !== 'kas') return;
+    put(kasMap, i, getKasYear(i), i.bulan || bulanSekarang);
+  });
+
+  dataSampah.forEach((i) => {
+    const p = getBulanTahunFromDate(i.tanggal);
+    put(sampahMap, i, p.tahun, p.bulan);
+  });
+
+  dataAgustusan.forEach((i) => {
+    const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+    const p = getBulanTahunFromDate(tgl);
+    put(agustusanMap, i, p.tahun, p.bulan);
+  });
+
+  return { kasMap, sampahMap, agustusanMap };
+}
+
+function findInLookupMap(map, warga, tahun, bulan) {
+  const owner = normalizeOwnerName(warga && warga.nama);
+  if (owner) {
+    const hit = map.get(`owner:${owner}|${tahun}|${bulan}`);
+    if (hit) return hit;
+  }
+  const houses = (warga && warga.houses) || [String((warga && warga.noRumah) || '').trim()];
+  for (let i = 0; i < houses.length; i += 1) {
+    const h = String(houses[i] || '').trim().toLowerCase();
+    if (h) {
+      const hit = map.get(`house:${h}|${tahun}|${bulan}`);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+function computeWargaArrears(warga, datasets, tahunTarget, prebuiltMaps = null) {
+  const tahunStr = String(tahunTarget || tahunSekarang);
+  const maps = prebuiltMaps || buildIuranLookupMaps(datasets);
+
   const isKosong = (warga.statusHunian || warga.status) === 'Kosong';
   const enrolledList = isKosong ? [] : (warga.iuranList || getWargaActiveIuran(warga));
 
-  function calcForType(type, defaultNominal, finderFn) {
+  function calcForType(type, defaultNominal, lookupMap) {
     const enrolled = enrolledList.includes(type);
     const months = [];
     let amount = 0;
@@ -471,7 +573,8 @@ function computeWargaArrears(warga, datasets, tahunTarget) {
     }
 
     daftarBulan.forEach((bulan) => {
-      const rec = finderFn(bulan);
+      if (!isPeriodEligibleForWarga(warga, tahunStr, bulan)) return;
+      const rec = findInLookupMap(lookupMap, warga, tahunStr, bulan);
       if (rec && rec.status !== 'Belum') return;
       if ((rec && rec.status === 'Belum') || (!rec && isMonthEnded(tahunStr, bulan))) {
         months.push(bulan.slice(0, 3));
@@ -488,35 +591,16 @@ function computeWargaArrears(warga, datasets, tahunTarget) {
     };
   }
 
-  const kas = calcForType('kas', IURAN_KAS_PASTI, (bulan) =>
-    dataKas.find(
-      (i) => isSameOwnerOrHouse(i, warga)
-        && (i.jenis || 'kas') === 'kas'
-        && (i.bulan || bulanSekarang) === bulan
-        && getKasYear(i) === tahunStr
-    )
-  );
-
-  const sampah = calcForType('sampah', IURAN_SAMPAH_PASTI, (bulan) =>
-    dataSampah.find((i) => {
-      const p = getBulanTahunFromDate(i.tanggal);
-      return isSameOwnerOrHouse(i, warga) && p.bulan === bulan && p.tahun === tahunStr;
-    })
-  );
-
-  const agustusan = calcForType('agustusan', IURAN_AGUSTUSAN_PASTI, (bulan) =>
-    dataAgustusan.find((i) => {
-      const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
-      const p = getBulanTahunFromDate(tgl);
-      return isSameOwnerOrHouse(i, warga) && p.bulan === bulan && p.tahun === tahunStr;
-    })
-  );
+  const kas = calcForType('kas', IURAN_KAS_PASTI, maps.kasMap);
+  const sampah = calcForType('sampah', IURAN_SAMPAH_PASTI, maps.sampahMap);
+  const agustusan = calcForType('agustusan', IURAN_AGUSTUSAN_PASTI, maps.agustusanMap);
 
   return {
     ownerKey: warga.key || getOwnerOrHouseKey(warga),
     wargaObj: warga,
     noRumah: warga.noRumah,
     nama: warga.nama,
+    tanggalMasuk: warga.tanggalMasuk || '',
     kas,
     sampah,
     agustusan,
@@ -554,14 +638,16 @@ function computeAllIndividualArrears(datasets, tahunTarget) {
         houses: [String(rec.noRumah).trim()],
         nama: String(rec.nama || '-').trim(),
         status: 'Tetap',
+        tanggalMasuk: '',
         iuranList: [...ALL_IURAN_TYPES]
       });
     }
   });
 
+  const maps = buildIuranLookupMaps(datasets);
   return uniqueList
     .sort((a, b) => compareNoRumah(a.noRumah, b.noRumah))
-    .map((warga) => computeWargaArrears(warga, datasets, tahunStr));
+    .map((warga) => computeWargaArrears(warga, datasets, tahunStr, maps));
 }
 
 function renderArrearCellHtml(arrearInfo) {

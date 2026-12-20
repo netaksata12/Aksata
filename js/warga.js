@@ -10,6 +10,9 @@ const wargaTableBody = document.getElementById('wargaTableBody');
 const ringkasanWarga = document.getElementById('ringkasanWarga');
 const cariWargaInput = document.getElementById('cariWarga');
 const filterStatusSelect = document.getElementById('filterStatus');
+const tanggalMasukInput = document.getElementById('tanggalMasuk');
+
+tanggalMasukInput.value = getTodayIsoDate();
 
 const wargaChkKas = document.getElementById('wargaChkKas');
 const wargaChkSampah = document.getElementById('wargaChkSampah');
@@ -48,6 +51,7 @@ function resetWargaForm() {
   submitBtn.textContent = 'Simpan Warga';
   cancelEditBtn.style.display = 'none';
   formTitle.textContent = 'Input Data Warga';
+  tanggalMasukInput.value = getTodayIsoDate();
   setWargaCheckboxesFromList(ALL_IURAN_TYPES);
 }
 
@@ -92,12 +96,10 @@ function renderWargaTable() {
     })
     .sort((a, b) => compareNoRumah(a.noRumah, b.noRumah));
 
-  wargaTableBody.innerHTML = '';
-
   if (tersaring.length === 0) {
     wargaTableBody.innerHTML = `
       <tr>
-        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">
+        <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 24px;">
           Belum ada data warga yang sesuai.
         </td>
       </tr>
@@ -105,13 +107,15 @@ function renderWargaTable() {
     return;
   }
 
-  tersaring.forEach((item) => {
+  const rowsHtml = tersaring.map((item) => {
     const badgeClass = getStatusBadgeClass(item.status);
-    wargaTableBody.innerHTML += `
+    const tglMasukText = item.tanggalMasuk ? formatTanggalId(item.tanggalMasuk) : '-';
+    return `
       <tr>
         <td><strong>${escapeHtml(item.noRumah)}</strong></td>
         <td>${escapeHtml(item.nama)}</td>
         <td>${escapeHtml(item.noHp || '-')}</td>
+        <td>${tglMasukText}</td>
         <td><span class="badge ${badgeClass}">${escapeHtml(item.status || 'Tetap')}</span></td>
         <td>${renderIuranPills(item, item.originalIndex)}</td>
         <td class="no-print">
@@ -121,6 +125,7 @@ function renderWargaTable() {
       </tr>
     `;
   });
+  wargaTableBody.innerHTML = rowsHtml.join('');
 }
 
 window.toggleWargaIuran = async function (originalIndex, iuranType) {
@@ -159,6 +164,7 @@ wargaForm.addEventListener('submit', async (e) => {
   const namaVal = document.getElementById('namaWarga').value.trim();
   const noHpVal = document.getElementById('noHp').value.trim();
   const statusVal = document.getElementById('statusHunian').value;
+  const tanggalMasukVal = tanggalMasukInput.value;
   const iuranAktifVal = serializeWargaActiveIuran(getSelectedWargaIuran());
 
   const editIdx = Number(editIndexInput.value);
@@ -175,7 +181,8 @@ wargaForm.addEventListener('submit', async (e) => {
     nama: namaVal,
     noHp: noHpVal,
     status: statusVal,
-    iuranAktif: iuranAktifVal
+    iuranAktif: iuranAktifVal,
+    tanggalMasuk: tanggalMasukVal
   };
 
   let toastMsg = '';
@@ -207,6 +214,7 @@ window.editWarga = function (originalIndex) {
   document.getElementById('namaWarga').value = item.nama;
   document.getElementById('noHp').value = item.noHp || '';
   document.getElementById('statusHunian').value = item.status || 'Tetap';
+  tanggalMasukInput.value = item.tanggalMasuk || getTodayIsoDate();
   setWargaCheckboxesFromList(getWargaActiveIuran(item));
 
   editIndexInput.value = originalIndex;

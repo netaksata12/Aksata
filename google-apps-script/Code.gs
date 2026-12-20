@@ -1,7 +1,7 @@
 const TABLE_SCHEMAS = {
   data_warga: {
     sheetName: 'warga',
-    columns: ['noRumah', 'nama', 'noHp', 'status', 'iuranAktif']
+    columns: ['noRumah', 'nama', 'noHp', 'status', 'iuranAktif', 'tanggalMasuk']
   },
   data_kas: {
     sheetName: 'kas',

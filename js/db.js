@@ -76,6 +76,9 @@
         }
       });
 
+      if (typeof resetAutoMarkCache === 'function') {
+        resetAutoMarkCache();
+      }
       setStatus('synced', 'DB: Google Sheets Aktif');
       window.dispatchEvent(new CustomEvent('db:synced', { detail: json.data }));
       return true;

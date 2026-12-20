@@ -133,8 +133,7 @@ function renderPengeluaranTable() {
     return;
   }
 
-  tersaring.forEach((item) => {
-    tableBody.innerHTML += `
+  const rowsHtml = tersaring.map((item) => `
       <tr>
         <td><span class="badge badge-kontrak">${escapeHtml(item.sumberLabel)}</span></td>
         <td>${formatTanggalId(item.tanggal)}</td>
@@ -146,8 +145,8 @@ function renderPengeluaranTable() {
           <button class="btn btn-danger" onclick="hapusPengeluaran('${item.tableKey}', ${item.originalIndex})">Hapus</button>
         </td>
       </tr>
-    `;
-  });
+    `);
+  tableBody.innerHTML = rowsHtml.join('');
 }
 
 filterSumber.addEventListener('change', renderPengeluaranTable);

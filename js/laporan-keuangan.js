@@ -88,7 +88,9 @@ document.addEventListener('DOMContentLoaded', () => {
         noRumah: matchMaster.noRumah,
         houses: [matchMaster.noRumah],
         nama: matchMaster.nama,
-        statusHunian: matchMaster.status || 'Tetap'
+        statusHunian: matchMaster.status || 'Tetap',
+        tanggalMasuk: matchMaster.tanggalMasuk || '',
+        iuranList: getWargaActiveIuran(matchMaster)
       };
     }
 
@@ -107,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   }
 
-  function renderStatusCell(record, bulan, tahunTarget, isEnrolled = true, iuranType = 'agustusan') {
+  function renderStatusCell(record, bulan, tahunTarget, isEnrolled = true, iuranType = 'agustusan', targetWarga = null) {
     if (record && record.status !== 'Belum') {
       const tglText = record.tanggal
         ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">${formatTanggalId(record.tanggal)}</div>`
@@ -119,6 +121,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (!isIuranStartedInYear(iuranType, tahunTarget)) {
       return `<span class="badge badge-nonaktif">Mulai ${MIN_TAHUN_KAS_SAMPAH}</span>`;
+    }
+    if (targetWarga && !isPeriodEligibleForWarga(targetWarga, tahunTarget, bulan)) {
+      return `<span class="badge badge-nonaktif">Belum Masuk</span>`;
     }
     if ((record && record.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
       return `<span class="badge badge-belum">Belum</span>`;
@@ -148,9 +153,9 @@ document.addEventListener('DOMContentLoaded', () => {
     resetCekWargaBtn.style.display = 'inline-block';
 
     const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
-    cekWargaIdentitas.textContent = `Rumah ${targetWarga.noRumah} — ${targetWarga.nama} (${targetWarga.statusHunian}) | Tahun ${tahunTarget}`;
+    const tglMasukNote = targetWarga.tanggalMasuk ? ` | Masuk: ${formatTanggalId(targetWarga.tanggalMasuk)}` : '';
+    cekWargaIdentitas.textContent = `Rumah ${targetWarga.noRumah} — ${targetWarga.nama} (${targetWarga.statusHunian})${tglMasukNote} | Tahun ${tahunTarget}`;
 
-    cekWargaTableBody.innerHTML = '';
     let kasLunasCount = 0;
     let sampahLunasCount = 0;
     let agustusanLunasCount = 0;
@@ -168,41 +173,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const kasMulai2027 = isIuranStartedInYear('kas', tahunTarget);
     const sampahMulai2027 = isIuranStartedInYear('sampah', tahunTarget);
 
-    daftarBulan.forEach((bulan) => {
-      const kasRec = d.dataKas.find(
-        (i) => isSameOwnerOrHouse(i, targetWarga)
-          && (i.jenis || 'kas') === 'kas'
-          && (i.bulan || bulanSekarang) === bulan
-          && getKasYear(i) === tahunTarget
-      );
-      const sampahRec = d.dataSampah.find((i) => {
-        const p = getBulanTahunFromDate(i.tanggal);
-        return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
-      });
-      const agustusanRec = d.dataAgustusan.find((i) => {
-        const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
-        const p = getBulanTahunFromDate(tgl);
-        return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
-      });
+    const lookupMaps = buildIuranLookupMaps({
+      data_kas: d.dataKas,
+      data_sampah: d.dataSampah,
+      data_agustusan: d.dataAgustusan
+    });
+
+    const cekRows = daftarBulan.map((bulan) => {
+      const kasRec = findInLookupMap(lookupMaps.kasMap, targetWarga, tahunTarget, bulan);
+      const sampahRec = findInLookupMap(lookupMaps.sampahMap, targetWarga, tahunTarget, bulan);
+      const agustusanRec = findInLookupMap(lookupMaps.agustusanMap, targetWarga, tahunTarget, bulan);
+      const eligible = isPeriodEligibleForWarga(targetWarga, tahunTarget, bulan);
 
       if (kasRec && kasRec.status !== 'Belum') kasLunasCount += 1;
-      else if (ikutKas && kasMulai2027 && ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) kasBelumCount += 1;
+      else if (ikutKas && kasMulai2027 && eligible && ((kasRec && kasRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) kasBelumCount += 1;
 
       if (sampahRec && sampahRec.status !== 'Belum') sampahLunasCount += 1;
-      else if (ikutSampah && sampahMulai2027 && ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) sampahBelumCount += 1;
+      else if (ikutSampah && sampahMulai2027 && eligible && ((sampahRec && sampahRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) sampahBelumCount += 1;
 
       if (agustusanRec && agustusanRec.status !== 'Belum') agustusanLunasCount += 1;
-      else if (ikutAgustusan && ((agustusanRec && agustusanRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) agustusanBelumCount += 1;
+      else if (ikutAgustusan && eligible && ((agustusanRec && agustusanRec.status === 'Belum') || isMonthEnded(tahunTarget, bulan))) agustusanBelumCount += 1;
 
-      cekWargaTableBody.innerHTML += `
+      return `
         <tr>
           <td><strong>${bulan}</strong></td>
-          <td>${renderStatusCell(kasRec, bulan, tahunTarget, ikutKas, 'kas')}</td>
-          <td>${renderStatusCell(sampahRec, bulan, tahunTarget, ikutSampah, 'sampah')}</td>
-          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget, ikutAgustusan, 'agustusan')}</td>
+          <td>${renderStatusCell(kasRec, bulan, tahunTarget, ikutKas, 'kas', targetWarga)}</td>
+          <td>${renderStatusCell(sampahRec, bulan, tahunTarget, ikutSampah, 'sampah', targetWarga)}</td>
+          <td>${renderStatusCell(agustusanRec, bulan, tahunTarget, ikutAgustusan, 'agustusan', targetWarga)}</td>
         </tr>
       `;
     });
+    cekWargaTableBody.innerHTML = cekRows.join('');
 
     const kasSummary = !ikutKas
       ? 'Tidak Ikut'
@@ -215,7 +216,11 @@ document.addEventListener('DOMContentLoaded', () => {
     cekWargaRingkasan.textContent =
       `Kas: ${kasSummary} | Sampah: ${sampahSummary} | Agustusan: ${agustusanSummary}`;
 
-    const arrearStats = computeWargaArrears(targetWarga, d, tahunTarget);
+    const arrearStats = computeWargaArrears(targetWarga, {
+      data_kas: d.dataKas,
+      data_sampah: d.dataSampah,
+      data_agustusan: d.dataAgustusan
+    }, tahunTarget, lookupMaps);
     const buildTagihanCard = (title, info) => {
       if (!info.enrolled) {
         return `<div class="arrear-mini-card"><div class="arrear-mini-title">${title}</div><div class="arrear-mini-value" style="color: var(--text-muted);">Tidak Ikut</div></div>`;
@@ -307,9 +312,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Info Card & Print Meta
     const labelTahun = tahunDipilih === 'Semua' ? 'Semua Tahun' : tahunDipilih;
     const activeWarga = getUniqueBillableWarga(d.dataWarga);
-    const activeWargaKasCount = getUniqueBillableWarga(d.dataWarga, 'kas').length;
-    const activeWargaSampahCount = getUniqueBillableWarga(d.dataWarga, 'sampah').length;
-    const activeWargaAgustusanCount = getUniqueBillableWarga(d.dataWarga, 'agustusan').length;
+    const activeWargaKas = getUniqueBillableWarga(d.dataWarga, 'kas');
+    const activeWargaSampah = getUniqueBillableWarga(d.dataWarga, 'sampah');
+    const activeWargaAgustusan = getUniqueBillableWarga(d.dataWarga, 'agustusan');
     const tglCetak = formatTanggalId(getTodayIsoDate());
 
     document.getElementById('lapTahunInfo').textContent = labelTahun;
@@ -318,94 +323,106 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('lapTanggalCetak').textContent = tglCetak;
     printMetaEl.textContent = `Periode: ${labelTahun} | Dicetak pada: ${tglCetak}`;
 
-    // Rekap Bulanan (Kas, Sampah, Agustusan)
+    // Rekap Bulanan (Kas, Sampah, Agustusan) - Single Pass O(N)
     document.getElementById('judulRekapLaporan').textContent = `Rekap Pemasukan & Pengeluaran Per Bulan (${labelTahun})`;
     const rekapBody = document.getElementById('lapRekapBulananBody');
-    rekapBody.innerHTML = '';
 
-    daftarBulan.forEach((bulan) => {
-      const kasBulanAll = d.dataKas.filter((i) => (i.bulan || bulanSekarang) === bulan && matchTahun(getKasYear(i)));
-      const kasWajibLunasSet = new Set(
-        kasBulanAll
-          .filter((i) => i.status !== 'Belum' && (i.jenis || 'kas') === 'kas')
-          .map((i) => getOwnerOrHouseKey(i))
-          .filter(Boolean)
-      );
-      const kasRumahSet = new Set(kasBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
-      const totalWargaKas = activeWarga.length > 0 ? activeWargaKasCount : kasRumahSet.size;
+    const bucketMap = Object.create(null);
+    daftarBulan.forEach((b) => {
+      bucketMap[b] = {
+        kasWajibLunasSet: new Set(),
+        kasRumahSet: new Set(),
+        sampahLunasSet: new Set(),
+        sampahRumahSet: new Set(),
+        agustusanLunasSet: new Set(),
+        agustusanRumahSet: new Set(),
+        masuk: 0,
+        keluar: 0
+      };
+    });
 
-      const sampahBulanAll = d.dataSampah.filter(
-        (i) => getBulanTahunFromDate(i.tanggal).bulan === bulan && matchTahun(getBulanTahunFromDate(i.tanggal).tahun)
-      );
-      const sampahLunasSet = new Set(
-        sampahBulanAll
-          .filter((i) => i.status !== 'Belum')
-          .map((i) => getOwnerOrHouseKey(i))
-          .filter(Boolean)
-      );
-      const sampahRumahSet = new Set(sampahBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
-      const totalWargaSampah = activeWarga.length > 0 ? activeWargaSampahCount : sampahRumahSet.size;
+    d.dataKas.forEach((i) => {
+      if (!matchTahun(getKasYear(i))) return;
+      const b = bucketMap[i.bulan || bulanSekarang];
+      if (!b) return;
+      const k = getOwnerOrHouseKey(i);
+      if (k) b.kasRumahSet.add(k);
+      if (i.status !== 'Belum') {
+        b.masuk += getKasNominal(i);
+        if ((i.jenis || 'kas') === 'kas' && k) b.kasWajibLunasSet.add(k);
+      }
+    });
+    d.dataSampah.forEach((i) => {
+      const p = getBulanTahunFromDate(i.tanggal);
+      if (!matchTahun(p.tahun)) return;
+      const b = bucketMap[p.bulan];
+      if (!b) return;
+      const k = getOwnerOrHouseKey(i);
+      if (k) b.sampahRumahSet.add(k);
+      if (i.status !== 'Belum') {
+        b.masuk += getSampahNominal(i);
+        if (k) b.sampahLunasSet.add(k);
+      }
+    });
+    d.dataAgustusan.forEach((i) => {
+      const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
+      const p = getBulanTahunFromDate(tgl);
+      if (!matchTahun(p.tahun)) return;
+      const b = bucketMap[p.bulan];
+      if (!b) return;
+      const k = getOwnerOrHouseKey(i);
+      if (k) b.agustusanRumahSet.add(k);
+      if (i.status !== 'Belum') {
+        b.masuk += getAgustusanNominal(i);
+        if (k) b.agustusanLunasSet.add(k);
+      }
+    });
 
-      const agustusanBulanAll = d.dataAgustusan.filter((i) => {
-        const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
-        const p = getBulanTahunFromDate(tgl);
-        return p.bulan === bulan && matchTahun(p.tahun);
-      });
-      const agustusanLunasSet = new Set(
-        agustusanBulanAll
-          .filter((i) => i.status !== 'Belum')
-          .map((i) => getOwnerOrHouseKey(i))
-          .filter(Boolean)
-      );
-      const agustusanRumahSet = new Set(agustusanBulanAll.map((i) => getOwnerOrHouseKey(i)).filter(Boolean));
-      const totalWargaAgustusan = activeWarga.length > 0 ? activeWargaAgustusanCount : agustusanRumahSet.size;
+    [...kasKeluar, ...sampahKeluar, ...agustusanKeluar].forEach((i) => {
+      const p = getBulanTahunFromDate(i.tanggal);
+      const b = bucketMap[p.bulan];
+      if (b) b.keluar += Number(i.nominal || 0);
+    });
 
-      const masukKasBulan = kasLunas
-        .filter((i) => (i.bulan || bulanSekarang) === bulan)
-        .reduce((acc, i) => acc + getKasNominal(i), 0);
-      const masukSampahBulan = sampahLunas
-        .filter((i) => getBulanTahunFromDate(i.tanggal).bulan === bulan)
-        .reduce((acc, i) => acc + getSampahNominal(i), 0);
-      const masukAgustusanBulan = agustusanLunas
-        .filter((i) => {
-          const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
-          return getBulanTahunFromDate(tgl).bulan === bulan;
-        })
-        .reduce((acc, i) => acc + getAgustusanNominal(i), 0);
+    const rekapRows = daftarBulan.map((bulan) => {
+      const b = bucketMap[bulan];
+      const totalWargaKas = activeWarga.length > 0
+        ? (tahunDipilih === 'Semua'
+          ? activeWargaKas.length
+          : activeWargaKas.filter((u) => isPeriodEligibleForWarga(u, tahunDipilih, bulan)).length)
+        : b.kasRumahSet.size;
+      const totalWargaSampah = activeWarga.length > 0
+        ? (tahunDipilih === 'Semua'
+          ? activeWargaSampah.length
+          : activeWargaSampah.filter((u) => isPeriodEligibleForWarga(u, tahunDipilih, bulan)).length)
+        : b.sampahRumahSet.size;
+      const totalWargaAgustusan = activeWarga.length > 0
+        ? (tahunDipilih === 'Semua'
+          ? activeWargaAgustusan.length
+          : activeWargaAgustusan.filter((u) => isPeriodEligibleForWarga(u, tahunDipilih, bulan)).length)
+        : b.agustusanRumahSet.size;
 
-      const keluarKasBulan = kasKeluar
-        .filter((i) => getBulanTahunFromDate(i.tanggal).bulan === bulan)
-        .reduce((acc, i) => acc + Number(i.nominal || 0), 0);
-      const keluarSampahBulan = sampahKeluar
-        .filter((i) => getBulanTahunFromDate(i.tanggal).bulan === bulan)
-        .reduce((acc, i) => acc + Number(i.nominal || 0), 0);
-      const keluarAgustusanBulan = agustusanKeluar
-        .filter((i) => getBulanTahunFromDate(i.tanggal).bulan === bulan)
-        .reduce((acc, i) => acc + Number(i.nominal || 0), 0);
-
-      const totalMasuk = masukKasBulan + masukSampahBulan + masukAgustusanBulan;
-      const totalKeluar = keluarKasBulan + keluarSampahBulan + keluarAgustusanBulan;
-      const saldoBulan = totalMasuk - totalKeluar;
+      const saldoBulan = b.masuk - b.keluar;
       const saldoClass = saldoBulan >= 0 ? 'text-success' : 'text-danger';
       const saldoPrefix = saldoBulan < 0 ? '-' : '';
 
-      rekapBody.innerHTML += `
+      return `
         <tr>
           <td>${bulan}</td>
-          <td>${kasWajibLunasSet.size} / ${totalWargaKas} Warga</td>
-          <td>${sampahLunasSet.size} / ${totalWargaSampah} Warga</td>
-          <td>${agustusanLunasSet.size} / ${totalWargaAgustusan} Warga</td>
-          <td class="text-success">${formatRupiah(totalMasuk)}</td>
-          <td class="text-danger">${formatRupiah(totalKeluar)}</td>
+          <td>${b.kasWajibLunasSet.size} / ${totalWargaKas} Warga</td>
+          <td>${b.sampahLunasSet.size} / ${totalWargaSampah} Warga</td>
+          <td>${b.agustusanLunasSet.size} / ${totalWargaAgustusan} Warga</td>
+          <td class="text-success">${formatRupiah(b.masuk)}</td>
+          <td class="text-danger">${formatRupiah(b.keluar)}</td>
           <td class="${saldoClass}">${saldoPrefix}${formatRupiah(Math.abs(saldoBulan))}</td>
         </tr>
       `;
     });
+    rekapBody.innerHTML = rekapRows.join('');
 
     // Rincian Pengeluaran
     document.getElementById('judulRincianPengeluaran').textContent = `Rincian Pengeluaran Dana Perumahan (${labelTahun})`;
     const pengBody = document.getElementById('lapPengeluaranBody');
-    pengBody.innerHTML = '';
 
     const semuaPengeluaran = [
       ...kasKeluar.map((i) => ({ ...i, sumber: 'Kas' })),
@@ -422,17 +439,16 @@ document.addEventListener('DOMContentLoaded', () => {
         </tr>
       `;
     } else {
-      semuaPengeluaran.forEach((item) => {
-        pengBody.innerHTML += `
-          <tr>
-            <td><span class="badge badge-kontrak">${escapeHtml(item.sumber)}</span></td>
-            <td>${formatTanggalId(item.tanggal)}</td>
-            <td>${escapeHtml(item.kategori)}</td>
-            <td>${escapeHtml(item.keterangan)}</td>
-            <td>${formatRupiah(item.nominal)}</td>
-          </tr>
-        `;
-      });
+      const pengRows = semuaPengeluaran.map((item) => `
+        <tr>
+          <td><span class="badge badge-kontrak">${escapeHtml(item.sumber)}</span></td>
+          <td>${formatTanggalId(item.tanggal)}</td>
+          <td>${escapeHtml(item.kategori)}</td>
+          <td>${escapeHtml(item.keterangan)}</td>
+          <td>${formatRupiah(item.nominal)}</td>
+        </tr>
+      `);
+      pengBody.innerHTML = pengRows.join('');
     }
 
     renderCekWarga(d, tahunDipilih);

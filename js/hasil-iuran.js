@@ -214,41 +214,57 @@ function renderRekapBulanan(incomes, expenses, tahunDipilih) {
     ? `Rekap Pemasukan & Pengeluaran ${label} Per Bulan (Semua Tahun)`
     : `Rekap Pemasukan & Pengeluaran ${label} Per Bulan (Tahun ${tahunDipilih})`;
 
-  rekapBulananBody.innerHTML = '';
-
   const jenisFilter = activeJenis === 'semua' ? null : activeJenis;
-  const activeWargaCount = getUniqueBillableWarga(datasets.data_warga, jenisFilter).length;
+  const activeUniqueWarga = getUniqueBillableWarga(datasets.data_warga, jenisFilter);
 
-  daftarBulan.forEach((bulan) => {
-    const masukItems = incomes.filter(
-      (item) => item.bulan === bulan && (tahunDipilih === 'Semua' || item.tahun === tahunDipilih)
-    );
-    const lunasItems = masukItems.filter((item) => item.status !== 'Belum');
-    const wajibLunasSet = new Set(
-      lunasItems
-        .filter((item) => item.isWajib)
-        .map((item) => getOwnerOrHouseKey(item))
-        .filter(Boolean)
-    );
-    const allRumahBulanSet = new Set(
-      masukItems
-        .map((item) => getOwnerOrHouseKey(item))
-        .filter(Boolean)
-    );
-    const totalWarga = activeWargaCount > 0 ? activeWargaCount : allRumahBulanSet.size;
-    const wargaLunas = activeWargaCount > 0 || wajibLunasSet.size > 0 ? wajibLunasSet.size : lunasItems.length;
+  const masukByBulan = Object.create(null);
+  const keluarByBulan = Object.create(null);
+  daftarBulan.forEach((b) => {
+    masukByBulan[b] = [];
+    keluarByBulan[b] = 0;
+  });
 
-    const keluarItems = expenses.filter(
-      (item) => item.bulan === bulan && (tahunDipilih === 'Semua' || item.tahun === tahunDipilih)
-    );
+  incomes.forEach((item) => {
+    if ((tahunDipilih === 'Semua' || item.tahun === tahunDipilih) && masukByBulan[item.bulan]) {
+      masukByBulan[item.bulan].push(item);
+    }
+  });
+  expenses.forEach((item) => {
+    if ((tahunDipilih === 'Semua' || item.tahun === tahunDipilih) && keluarByBulan[item.bulan] !== undefined) {
+      keluarByBulan[item.bulan] += item.nominal;
+    }
+  });
 
-    const masuk = sumIncomeLunas(lunasItems);
-    const keluar = sumExpenses(keluarItems);
+  const rowsHtml = daftarBulan.map((bulan) => {
+    const masukItems = masukByBulan[bulan];
+    let lunasCount = 0;
+    let masuk = 0;
+    const wajibLunasSet = new Set();
+    const allRumahBulanSet = new Set();
+
+    for (let i = 0; i < masukItems.length; i += 1) {
+      const item = masukItems[i];
+      const key = getOwnerOrHouseKey(item);
+      if (key) allRumahBulanSet.add(key);
+      if (item.status !== 'Belum') {
+        lunasCount += 1;
+        masuk += item.nominal;
+        if (item.isWajib && key) wajibLunasSet.add(key);
+      }
+    }
+
+    const eligibleCount = tahunDipilih === 'Semua'
+      ? activeUniqueWarga.length
+      : activeUniqueWarga.filter((u) => isPeriodEligibleForWarga(u, tahunDipilih, bulan)).length;
+    const totalWarga = activeUniqueWarga.length > 0 ? eligibleCount : allRumahBulanSet.size;
+    const wargaLunas = activeUniqueWarga.length > 0 || wajibLunasSet.size > 0 ? wajibLunasSet.size : lunasCount;
+
+    const keluar = keluarByBulan[bulan];
     const saldo = masuk - keluar;
     const saldoClass = saldo >= 0 ? 'text-success' : 'text-danger';
     const saldoPrefix = saldo < 0 ? '-' : '';
 
-    rekapBulananBody.innerHTML += `
+    return `
       <tr>
         <td>${bulan}</td>
         <td>${wargaLunas} / ${totalWarga} Warga</td>
@@ -258,6 +274,8 @@ function renderRekapBulanan(incomes, expenses, tahunDipilih) {
       </tr>
     `;
   });
+
+  rekapBulananBody.innerHTML = rowsHtml.join('');
 }
 
 function refreshYearOptions(preferred) {
@@ -278,7 +296,7 @@ function getAutoTargetTables() {
   return [activeJenis];
 }
 
-function renderTunggakanIndividu(tahunDipilih) {
+function renderTunggakanIndividu(tahunDipilih, cachedArrears = null) {
   const tahunTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
   const kataKunci = (cariHasilInput ? cariHasilInput.value : '').trim().toLowerCase();
   const hanyaMenunggak = filterHanyaTunggakan ? filterHanyaTunggakan.checked : false;
@@ -292,7 +310,7 @@ function renderTunggakanIndividu(tahunDipilih) {
     ? `Detail Iuran & Tanggungan Per Individu (Tahun ${tahunTarget})`
     : `Tunggakan Iuran Per Individu (Tahun ${tahunTarget})`;
 
-  const allArrears = computeAllIndividualArrears(datasets, tahunTarget);
+  const allArrears = cachedArrears || computeAllIndividualArrears(datasets, tahunTarget);
   const totalNominalSemua = allArrears.reduce((acc, row) => acc + row.totalTunggakan, 0);
   const wargaMenunggakCount = allArrears.filter((row) => row.totalTunggakan > 0).length;
 
@@ -306,8 +324,6 @@ function renderTunggakanIndividu(tahunDipilih) {
     return cocokCari && cocokFilter;
   });
 
-  tunggakanIndividuBody.innerHTML = '';
-
   if (tersaring.length === 0) {
     const colCount = isSemuaMode ? 7 : 6;
     tunggakanIndividuBody.innerHTML = `
@@ -320,14 +336,14 @@ function renderTunggakanIndividu(tahunDipilih) {
     return;
   }
 
-  tersaring.forEach((row) => {
+  const rowsHtml = tersaring.map((row) => {
     const totalClass = row.totalTunggakan > 0 ? 'text-danger' : 'text-success';
     const totalText = row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)';
     const detailCell = isSemuaMode
       ? `<td class="no-print"><button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${encodeURIComponent(row.ownerKey)}')">Detail</button></td>`
       : '';
 
-    tunggakanIndividuBody.innerHTML += `
+    return `
       <tr>
         <td><strong>${escapeHtml(row.noRumah)}</strong></td>
         <td>${escapeHtml(row.nama)}</td>
@@ -339,9 +355,10 @@ function renderTunggakanIndividu(tahunDipilih) {
       </tr>
     `;
   });
+  tunggakanIndividuBody.innerHTML = rowsHtml.join('');
 }
 
-function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultKet, iuranType) {
+function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultKet, iuranType, targetWarga) {
   if (rec && rec.status !== 'Belum') {
     const tgl = rec.tanggal ? formatTanggalId(rec.tanggal) : '-';
     const ket = rec.keterangan ? ` • ${escapeHtml(rec.keterangan)}` : ` • ${escapeHtml(defaultKet)}`;
@@ -352,6 +369,9 @@ function renderDetailModalStatusCell(rec, bulan, tahunTarget, enrolled, defaultK
   }
   if (!isIuranStartedInYear(iuranType, tahunTarget)) {
     return `<span class="badge badge-nonaktif">Mulai ${MIN_TAHUN_KAS_SAMPAH}</span>`;
+  }
+  if (targetWarga && !isPeriodEligibleForWarga(targetWarga, tahunTarget, bulan)) {
+    return `<span class="badge badge-nonaktif">Belum Masuk</span>`;
   }
   if ((rec && rec.status === 'Belum') || isMonthEnded(tahunTarget, bulan)) {
     return `<span class="badge badge-belum">Belum</span><div class="arrear-months">Jatuh tempo tgl 10</div>`;
@@ -368,10 +388,11 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
   const row = allArrears.find((r) => r.ownerKey === ownerKey);
   if (!row) return;
 
-  const targetWarga = row.wargaObj || { noRumah: row.noRumah, nama: row.nama };
+  const targetWarga = row.wargaObj || { noRumah: row.noRumah, nama: row.nama, tanggalMasuk: row.tanggalMasuk || '' };
+  const tglMasukText = row.tanggalMasuk ? ` | Masuk: ${formatTanggalId(row.tanggalMasuk)}` : '';
 
   detailModalTitle.textContent = `Detail Iuran & Tanggungan — ${row.noRumah} (${row.nama})`;
-  detailModalSubtitle.textContent = `Tahun ${tahunTarget} | Ringkasan keterangan setiap iuran dan tanggungan individu`;
+  detailModalSubtitle.textContent = `Tahun ${tahunTarget}${tglMasukText} | Ringkasan keterangan setiap iuran dan tanggungan individu`;
 
   // 1. Tanggungan Per Individu (4 mini cards)
   const buildCard = (title, info) => {
@@ -446,40 +467,28 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
   `;
 
   // 3. Status & Keterangan Bulanan (Januari - Desember)
-  detailBulananBody.innerHTML = '';
-  daftarBulan.forEach((bulan) => {
-    const kasRec = datasets.data_kas.find(
-      (i) => isSameOwnerOrHouse(i, targetWarga)
-        && (i.jenis || 'kas') === 'kas'
-        && (i.bulan || bulanSekarang) === bulan
-        && getKasYear(i) === tahunTarget
-    );
-    const sampahRec = datasets.data_sampah.find((i) => {
-      const p = getBulanTahunFromDate(i.tanggal);
-      return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
-    });
-    const agustusanRec = datasets.data_agustusan.find((i) => {
-      const tgl = i.tanggal || (i.tahun ? `${i.tahun}-08-17` : '');
-      const p = getBulanTahunFromDate(tgl);
-      return isSameOwnerOrHouse(i, targetWarga) && p.bulan === bulan && p.tahun === tahunTarget;
-    });
+  const lookupMaps = buildIuranLookupMaps(datasets);
+  const bulananRows = daftarBulan.map((bulan) => {
+    const kasRec = findInLookupMap(lookupMaps.kasMap, targetWarga, tahunTarget, bulan);
+    const sampahRec = findInLookupMap(lookupMaps.sampahMap, targetWarga, tahunTarget, bulan);
+    const agustusanRec = findInLookupMap(lookupMaps.agustusanMap, targetWarga, tahunTarget, bulan);
 
-    detailBulananBody.innerHTML += `
+    return `
       <tr>
         <td><strong>${bulan}</strong></td>
-        <td>${renderDetailModalStatusCell(kasRec, bulan, tahunTarget, row.kas.enrolled, 'Iuran Kas Wajib', 'kas')}</td>
-        <td>${renderDetailModalStatusCell(sampahRec, bulan, tahunTarget, row.sampah.enrolled, 'Iuran Sampah', 'sampah')}</td>
-        <td>${renderDetailModalStatusCell(agustusanRec, bulan, tahunTarget, row.agustusan.enrolled, 'Kematian & Agustusan', 'agustusan')}</td>
+        <td>${renderDetailModalStatusCell(kasRec, bulan, tahunTarget, row.kas.enrolled, 'Iuran Kas Wajib', 'kas', targetWarga)}</td>
+        <td>${renderDetailModalStatusCell(sampahRec, bulan, tahunTarget, row.sampah.enrolled, 'Iuran Sampah', 'sampah', targetWarga)}</td>
+        <td>${renderDetailModalStatusCell(agustusanRec, bulan, tahunTarget, row.agustusan.enrolled, 'Kematian & Agustusan', 'agustusan', targetWarga)}</td>
       </tr>
     `;
   });
+  detailBulananBody.innerHTML = bulananRows.join('');
 
   // 4. Riwayat & Keterangan Transaksi Individu
   const allPersonalIncome = normalizeIncomeByJenis('semua')
     .filter((item) => isSameOwnerOrHouse(item, targetWarga) && String(item.tahun) === tahunTarget)
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
 
-  detailTransaksiBody.innerHTML = '';
   if (allPersonalIncome.length === 0) {
     detailTransaksiBody.innerHTML = `
       <tr>
@@ -489,11 +498,11 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
       </tr>
     `;
   } else {
-    allPersonalIncome.forEach((item) => {
+    const transaksiRows = allPersonalIncome.map((item) => {
       const badgeClass = item.status === 'Belum' ? 'badge-belum' : 'badge-lunas';
       const nominalText = item.status === 'Belum' ? formatRupiah(0) : formatRupiah(item.nominal);
       const tglText = item.tanggal ? formatTanggalId(item.tanggal) : '-';
-      detailTransaksiBody.innerHTML += `
+      return `
         <tr>
           <td>${escapeHtml(item.jenisLabel)}</td>
           <td>${escapeHtml(item.bulan)}</td>
@@ -503,6 +512,7 @@ window.bukaDetailIndividu = function (encodedOwnerKey, explicitTahun) {
         </tr>
       `;
     });
+    detailTransaksiBody.innerHTML = transaksiRows.join('');
   }
 
   detailModalBackdrop.classList.add('open');
@@ -528,25 +538,15 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-function renderHasil() {
-  syncActiveTabUI();
-  const bulanDipilih = filterBulan.value;
-  const tahunDipilih = filterTahun.value;
+let cachedRenderState = {
+  incomes: [],
+  arrears: [],
+  bulanDipilih: 'Semua',
+  tahunDipilih: String(tahunSekarang)
+};
 
-  const autoRes = autoMarkUnpaidForPeriod(bulanDipilih, tahunDipilih, getAutoTargetTables());
-  if (autoRes.kasAdded > 0 || autoRes.sampahAdded > 0 || autoRes.agustusanAdded > 0) {
-    datasets = loadDatasets();
-  }
-
-  const incomes = normalizeIncomeByJenis(activeJenis);
-  const expenses = normalizeExpenseByJenis(activeJenis);
-
-  renderSummaryCards(incomes, expenses, bulanDipilih, tahunDipilih);
-  renderRekapBulanan(incomes, expenses, tahunDipilih);
-  renderTunggakanIndividu(tahunDipilih);
-
+function renderHasilTableOnly(incomes, bulanDipilih, tahunDipilih) {
   judulTabelHasil.textContent = formatJudulPeriode(`Laporan ${JENIS_META[activeJenis].label}`, bulanDipilih, tahunDipilih);
-  hasilTableBody.innerHTML = '';
 
   const kataKunci = (cariHasilInput ? cariHasilInput.value : '').trim().toLowerCase();
 
@@ -571,7 +571,10 @@ function renderHasil() {
       return String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
     });
 
-  const lunasCount = tersaring.filter((item) => item.status !== 'Belum').length;
+  let lunasCount = 0;
+  for (let i = 0; i < tersaring.length; i += 1) {
+    if (tersaring[i].status !== 'Belum') lunasCount += 1;
+  }
   const belumCount = tersaring.length - lunasCount;
   ringkasanHasil.textContent = `Lunas: ${lunasCount} | Belum: ${belumCount}`;
 
@@ -586,7 +589,7 @@ function renderHasil() {
     return;
   }
 
-  tersaring.forEach((item) => {
+  const rowsHtml = tersaring.map((item) => {
     const badgeClass = item.status === 'Belum' ? 'badge-belum' : 'badge-lunas';
     const nominalText = item.status === 'Belum' ? formatRupiah(0) : formatRupiah(item.nominal);
     const tglText = item.tanggal ? formatTanggalId(item.tanggal) : '-';
@@ -594,7 +597,7 @@ function renderHasil() {
       ? `<button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${encodeURIComponent(getOwnerOrHouseKey(item))}', '${escapeHtml(item.tahun)}')">Detail</button> `
       : '';
 
-    hasilTableBody.innerHTML += `
+    return `
       <tr>
         <td>${escapeHtml(item.noRumah)}</td>
         <td>${escapeHtml(item.nama)}</td>
@@ -611,6 +614,30 @@ function renderHasil() {
       </tr>
     `;
   });
+  hasilTableBody.innerHTML = rowsHtml.join('');
+}
+
+function renderHasil() {
+  syncActiveTabUI();
+  const bulanDipilih = filterBulan.value;
+  const tahunDipilih = filterTahun.value;
+
+  const autoRes = autoMarkUnpaidForPeriod(bulanDipilih, tahunDipilih, getAutoTargetTables());
+  if (autoRes.kasAdded > 0 || autoRes.sampahAdded > 0 || autoRes.agustusanAdded > 0) {
+    datasets = loadDatasets();
+  }
+
+  const incomes = normalizeIncomeByJenis(activeJenis);
+  const expenses = normalizeExpenseByJenis(activeJenis);
+  const tahunArrearsTarget = tahunDipilih === 'Semua' ? String(tahunSekarang) : tahunDipilih;
+  const arrears = computeAllIndividualArrears(datasets, tahunArrearsTarget);
+
+  cachedRenderState = { incomes, arrears, bulanDipilih, tahunDipilih };
+
+  renderSummaryCards(incomes, expenses, bulanDipilih, tahunDipilih);
+  renderRekapBulanan(incomes, expenses, tahunDipilih);
+  renderTunggakanIndividu(tahunDipilih, arrears);
+  renderHasilTableOnly(incomes, bulanDipilih, tahunDipilih);
 }
 
 window.editHasil = function (tableKey, originalIndex) {
@@ -642,11 +669,20 @@ tabPills.forEach((btn) => {
 
 filterBulan.addEventListener('change', renderHasil);
 filterTahun.addEventListener('change', renderHasil);
+let cariHasilTimer = null;
 if (cariHasilInput) {
-  cariHasilInput.addEventListener('input', renderHasil);
+  cariHasilInput.addEventListener('input', () => {
+    clearTimeout(cariHasilTimer);
+    cariHasilTimer = setTimeout(() => {
+      renderTunggakanIndividu(cachedRenderState.tahunDipilih, cachedRenderState.arrears);
+      renderHasilTableOnly(cachedRenderState.incomes, cachedRenderState.bulanDipilih, cachedRenderState.tahunDipilih);
+    }, 100);
+  });
 }
 if (filterHanyaTunggakan) {
-  filterHanyaTunggakan.addEventListener('change', renderHasil);
+  filterHanyaTunggakan.addEventListener('change', () => {
+    renderTunggakanIndividu(cachedRenderState.tahunDipilih, cachedRenderState.arrears);
+  });
 }
 
 autoMarkLatestEndedMonth();

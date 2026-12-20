@@ -14,6 +14,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const tahunIni = String(new Date().getFullYear());
     const formatRp = (val) => {
       const num = Number(val || 0);
+      if (typeof formatRupiah === 'function') {
+        return `${num < 0 ? '-' : ''}${formatRupiah(Math.abs(num))}`;
+      }
       return `${num < 0 ? '-' : ''}Rp ${Math.abs(num).toLocaleString('id-ID')}`;
     };
 
@@ -78,38 +81,59 @@ document.addEventListener('DOMContentLoaded', () => {
         : `${uniquePemilik} Warga`;
     }
 
-    // Data Bulanan Tahun Ini untuk Charts
+    // Data Bulanan Tahun Ini untuk Charts (Single Pass)
     const bulanList = [
       'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
       'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
     ];
+    const bulanIdxMap = Object.create(null);
+    bulanList.forEach((b, idx) => { bulanIdxMap[b] = idx; });
     const labelSingkat = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-    const lunasListTahunIni = allLunasKas.filter((item) => String(item.tahun || tahunIni) === tahunIni);
+    const pemasukanKasPerBulan = new Array(12).fill(0);
+    const pengeluaranKasPerBulan = new Array(12).fill(0);
+    const lunasSetPerBulan = Array.from({ length: 12 }, () => new Set());
+    const lunasCountFallbackPerBulan = new Array(12).fill(0);
 
-    const pemasukanKasPerBulan = bulanList.map((bulan) =>
-      lunasListTahunIni
-        .filter((item) => item.bulan === bulan)
-        .reduce((acc, item) => acc + Number(item.nominal ?? 5000), 0)
-    );
-
-    const pengeluaranKasPerBulan = bulanList.map((_, idx) => {
-      const monthPrefix = `${tahunIni}-${String(idx + 1).padStart(2, '0')}`;
-      return dataPengeluaranKas
-        .filter((item) => item.tanggal && item.tanggal.startsWith(monthPrefix))
-        .reduce((acc, item) => acc + Number(item.nominal || 0), 0);
-    });
-
-    const jumlahLunasPerBulan = bulanList.map((bulan) => {
-      const items = lunasListTahunIni.filter((item) => item.bulan === bulan && (item.jenis || 'kas') === 'kas');
-      if (typeof getOwnerOrHouseKey === 'function') {
-        return new Set(items.map((item) => getOwnerOrHouseKey(item))).size;
+    for (let i = 0; i < allLunasKas.length; i += 1) {
+      const item = allLunasKas[i];
+      if (String(item.tahun || tahunIni) !== tahunIni) continue;
+      const idx = bulanIdxMap[item.bulan];
+      if (idx === undefined) continue;
+      pemasukanKasPerBulan[idx] += Number(item.nominal ?? 5000);
+      if ((item.jenis || 'kas') === 'kas') {
+        if (typeof getOwnerOrHouseKey === 'function') {
+          const k = getOwnerOrHouseKey(item);
+          if (k) lunasSetPerBulan[idx].add(k);
+        } else {
+          lunasCountFallbackPerBulan[idx] += 1;
+        }
       }
-      return items.length;
-    });
+    }
 
-    if (arusChartInstance) arusChartInstance.destroy();
-    if (kasChartInstance) kasChartInstance.destroy();
+    const tahunPrefix = `${tahunIni}-`;
+    for (let i = 0; i < dataPengeluaranKas.length; i += 1) {
+      const item = dataPengeluaranKas[i];
+      if (!item.tanggal || !item.tanggal.startsWith(tahunPrefix)) continue;
+      const monthIdx = Number(item.tanggal.slice(5, 7)) - 1;
+      if (monthIdx >= 0 && monthIdx < 12) {
+        pengeluaranKasPerBulan[monthIdx] += Number(item.nominal || 0);
+      }
+    }
+
+    const jumlahLunasPerBulan = typeof getOwnerOrHouseKey === 'function'
+      ? lunasSetPerBulan.map((s) => s.size)
+      : lunasCountFallbackPerBulan;
+
+    if (arusChartInstance && kasChartInstance) {
+      arusChartInstance.data.datasets[0].data = pemasukanKasPerBulan;
+      arusChartInstance.data.datasets[1].data = pengeluaranKasPerBulan;
+      arusChartInstance.update('none');
+
+      kasChartInstance.data.datasets[0].data = jumlahLunasPerBulan;
+      kasChartInstance.update('none');
+      return;
+    }
 
     const arusCtx = document.getElementById('arusKasChart').getContext('2d');
     const goldGradSoft = arusCtx.createLinearGradient(0, 0, 0, 220);

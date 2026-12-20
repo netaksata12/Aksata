@@ -53,6 +53,32 @@ function buildIsoDateForPeriod(tahunVal, bulanName, referenceIsoDate) {
   return `${y}-${String(bulanIdx + 1).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
 }
 
+let currentMatchedWarga = null;
+
+function resolveWargaEntryTarget(noRumahVal, namaVal) {
+  const dataWarga = JSON.parse(localStorage.getItem('data_warga')) || [];
+  const trimmedRumah = String(noRumahVal || '').trim().toLowerCase();
+  const trimmedNama = String(namaVal || '').trim().toLowerCase();
+  const uniqueList = getUniqueBillableWarga(dataWarga);
+
+  if (trimmedRumah) {
+    const rawMatch = dataWarga.find((w) => String(w.noRumah || '').trim().toLowerCase() === trimmedRumah);
+    if (rawMatch) {
+      const ownerKey = getOwnerOrHouseKey(rawMatch);
+      const uniqueMatch = uniqueList.find((u) => u.key === ownerKey);
+      return {
+        ...rawMatch,
+        tanggalMasuk: (uniqueMatch && uniqueMatch.tanggalMasuk) || rawMatch.tanggalMasuk || ''
+      };
+    }
+  }
+  if (trimmedNama) {
+    const ownerMatch = uniqueList.find((u) => String(u.nama || '').trim().toLowerCase() === trimmedNama);
+    if (ownerMatch) return ownerMatch;
+  }
+  return null;
+}
+
 function syncCheckboxVisuals() {
   allCheckboxes.forEach((cb) => {
     const card = cb.closest('.checkbox-card');
@@ -66,19 +92,32 @@ function syncCheckboxVisuals() {
 
   const monthsRange = getSelectedMonthRange();
   const isEditingMode = Boolean(editTableInput.value);
-  const monthCount = isEditingMode ? 1 : monthsRange.length;
+  const targetYear = String(tahunInput.value || tahunSekarang);
+  const eligibleMonths = (!isEditingMode && currentMatchedWarga && currentMatchedWarga.tanggalMasuk)
+    ? monthsRange.filter((b) => isPeriodEligibleForWarga(currentMatchedWarga, targetYear, b))
+    : monthsRange;
+  const monthCount = isEditingMode ? 1 : eligibleMonths.length;
 
   const parts = [];
   let total = 0;
 
-  if (monthCount === 0 && !isEditingMode) {
+  if (monthsRange.length === 0 && !isEditingMode) {
     rincianPreviewEl.textContent = 'Rentang tidak valid: Bulan Akhir harus >= Bulan Awal';
     totalPreviewEl.textContent = 'Total: Rp 0';
     return;
   }
 
-  const rangeTag = !isEditingMode && monthCount > 1
-    ? ` [${bulanAwalInput.value} - ${bulanAkhirInput.value}, ${monthCount} bln]`
+  if (monthsRange.length > 0 && monthCount === 0 && !isEditingMode && !isLainChecked && currentMatchedWarga && currentMatchedWarga.tanggalMasuk) {
+    rincianPreviewEl.textContent = `Semua bulan pada rentang berada sebelum tanggal masuk (${formatTanggalId(currentMatchedWarga.tanggalMasuk)})`;
+    totalPreviewEl.textContent = 'Total: Rp 0';
+    return;
+  }
+
+  const rangeTag = !isEditingMode && monthsRange.length > 1
+    ? ` [${eligibleMonths[0] || bulanAwalInput.value} - ${eligibleMonths[eligibleMonths.length - 1] || bulanAkhirInput.value}, ${monthCount} bln]`
+    : '';
+  const entryNote = currentMatchedWarga && currentMatchedWarga.tanggalMasuk
+    ? ` • Masuk: ${formatTanggalId(currentMatchedWarga.tanggalMasuk)}`
     : '';
 
   if (chkKas.checked) {
@@ -109,8 +148,8 @@ function syncCheckboxVisuals() {
   }
 
   rincianPreviewEl.textContent = parts.length > 0
-    ? `Dipilih${rangeTag}: ${parts.join(' + ')}`
-    : 'Belum ada jenis iuran dipilih';
+    ? `Dipilih${rangeTag}: ${parts.join(' + ')}${entryNote}`
+    : `Belum ada jenis iuran dipilih${entryNote}`;
   totalPreviewEl.textContent = `Total: ${formatRupiah(total)}`;
 }
 
@@ -137,11 +176,9 @@ const DEFAULT_DESC = {
 function applyWargaIuranPreferences(noRumahVal) {
   if (editTableInput.value) return;
 
-  const trimmed = String(noRumahVal || '').trim().toLowerCase();
-  const dataWarga = JSON.parse(localStorage.getItem('data_warga')) || [];
-  const matched = trimmed
-    ? dataWarga.find((w) => String(w.noRumah || '').trim().toLowerCase() === trimmed)
-    : null;
+  const namaInputEl = document.getElementById('namaWarga');
+  const matched = resolveWargaEntryTarget(noRumahVal, namaInputEl ? namaInputEl.value : '');
+  currentMatchedWarga = matched;
   const currentYear = Number(tahunInput.value) || tahunSekarang;
 
   const mapping = [
@@ -363,9 +400,32 @@ iuranForm.addEventListener('submit', async (e) => {
     return;
   }
 
+  const matchedEntryTarget = resolveWargaEntryTarget(noRumahVal, namaVal);
+  const eligibleMonths = matchedEntryTarget && matchedEntryTarget.tanggalMasuk
+    ? monthsInRange.filter((b) => isPeriodEligibleForWarga(matchedEntryTarget, tahunVal, b))
+    : monthsInRange;
+  const skippedBeforeEntry = matchedEntryTarget && matchedEntryTarget.tanggalMasuk
+    ? monthsInRange.filter((b) => !isPeriodEligibleForWarga(matchedEntryTarget, tahunVal, b))
+    : [];
+
+  const needsMonthlyEligibility = chkKas.checked || chkSampah.checked || chkAgustusan.checked;
+  if (needsMonthlyEligibility && eligibleMonths.length === 0 && !chkLainLain.checked) {
+    const msg = `Tidak ada bulan wajib yang bisa disimpan karena periode tersebut sebelum tanggal masuk warga (${formatTanggalId(matchedEntryTarget.tanggalMasuk)}).`;
+    feedbackEl.style.color = '#b91c1c';
+    feedbackEl.textContent = msg;
+    feedbackEl.style.display = 'block';
+    if (typeof window.showToast === 'function') {
+      window.showToast('Periode sebelum tanggal masuk warga', 3000, true);
+    }
+    return;
+  }
+
   // Mode Input Baru (mendukung range bulan & centang banyak jenis sekaligus)
   const savedLabels = [];
   const skippedLabels = [];
+  if (skippedBeforeEntry.length > 0 && needsMonthlyEligibility) {
+    skippedLabels.push(`${skippedBeforeEntry.join(', ')} (sebelum tanggal masuk ${formatTanggalId(matchedEntryTarget.tanggalMasuk)})`);
+  }
   let kasChanged = false;
   let sampahChanged = false;
   let agustusanChanged = false;
@@ -389,7 +449,7 @@ iuranForm.addEventListener('submit', async (e) => {
 
   if (chkKas.checked) {
     let savedKasMonths = 0;
-    monthsInRange.forEach((bulanItem) => {
+    eligibleMonths.forEach((bulanItem) => {
       const kasItem = {
         noRumah: noRumahVal,
         nama: namaVal,
@@ -438,8 +498,8 @@ iuranForm.addEventListener('submit', async (e) => {
   if (chkSampah.checked) {
     let savedSampahMonths = 0;
     const tanggalRefPeriod = getBulanTahunFromDate(tanggalVal);
-    monthsInRange.forEach((bulanItem) => {
-      const tglPeriode = (monthsInRange.length === 1
+    eligibleMonths.forEach((bulanItem) => {
+      const tglPeriode = (eligibleMonths.length === 1
         && tanggalRefPeriod.bulan === bulanItem
         && tanggalRefPeriod.tahun === tahunVal)
         ? tanggalVal
@@ -474,8 +534,8 @@ iuranForm.addEventListener('submit', async (e) => {
   if (chkAgustusan.checked) {
     let savedAgustusanMonths = 0;
     const tanggalRefPeriod = getBulanTahunFromDate(tanggalVal);
-    monthsInRange.forEach((bulanItem) => {
-      const tglPeriode = (monthsInRange.length === 1
+    eligibleMonths.forEach((bulanItem) => {
+      const tglPeriode = (eligibleMonths.length === 1
         && tanggalRefPeriod.bulan === bulanItem
         && tanggalRefPeriod.tahun === tahunVal)
         ? tanggalVal
@@ -514,10 +574,10 @@ iuranForm.addEventListener('submit', async (e) => {
 
   if (savedLabels.length === 0 && skippedLabels.length > 0) {
     feedbackEl.style.color = '#b91c1c';
-    feedbackEl.innerHTML = `Tidak disimpan (aturan 1 pemilik bayar 1x): ${skippedLabels.map(escapeHtml).join('; ')}.`;
+    feedbackEl.innerHTML = `Tidak disimpan: ${skippedLabels.map(escapeHtml).join('; ')}.`;
     feedbackEl.style.display = 'block';
     if (typeof window.showToast === 'function') {
-      window.showToast('Data dilewati (pemilik sudah membayar)', 3000, true);
+      window.showToast('Data dilewati', 3000, true);
     }
     return;
   }
@@ -533,7 +593,7 @@ iuranForm.addEventListener('submit', async (e) => {
     ? `${bulanAwalVal}–${bulanAkhirVal} ${tahunVal}`
     : `${bulanAwalVal} ${tahunVal}`;
   const skipNote = skippedLabels.length > 0
-    ? `<br><span style="color: #b45309;">Dilewati (1 pemilik bayar 1x): ${skippedLabels.map(escapeHtml).join('; ')}</span>`
+    ? `<br><span style="color: #b45309;">Dilewati: ${skippedLabels.map(escapeHtml).join('; ')}</span>`
     : '';
   feedbackEl.style.color = '#166534';
   feedbackEl.innerHTML = `Berhasil menyimpan iuran ${escapeHtml(noRumahVal)} (${escapeHtml(namaVal)}) periode ${escapeHtml(rangeLabel)}: ${savedLabels.map(escapeHtml).join(', ')}. <a href="hasil.html" style="color: var(--gold-dark); text-decoration: underline;">Lihat Hasil Iuran</a>${skipNote}`;
