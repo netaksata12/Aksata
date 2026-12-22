@@ -104,8 +104,8 @@
       <div class="sidebar-user" title="${activeUser}">
         <span class="sidebar-user-avatar">${activeUser.charAt(0).toUpperCase()}</span>
         <div class="sidebar-user-info">
-          <div style="font-weight: 600; color: #ffffff;">${activeUser}</div>
-          <div style="font-size: 0.74rem; color: #71717a;">Administrator</div>
+          <div class="sidebar-user-name">${activeUser}</div>
+          <div class="sidebar-user-role">Administrator</div>
         </div>
       </div>
     `;

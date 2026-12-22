@@ -125,24 +125,46 @@ document.addEventListener('DOMContentLoaded', () => {
       ? lunasSetPerBulan.map((s) => s.size)
       : lunasCountFallbackPerBulan;
 
+    const isDarkTheme = document.documentElement.getAttribute('data-theme') === 'dark';
+    const primaryAmber = isDarkTheme ? '#fbbf24' : '#f59e0b';
+    const secondaryTeal = isDarkTheme ? '#38bdf8' : '#0d9488';
+    const gridColor = isDarkTheme ? 'rgba(255, 255, 255, 0.07)' : 'rgba(15, 23, 42, 0.06)';
+    const tickColor = isDarkTheme ? '#94a3b8' : '#64748b';
+    const pointBg = isDarkTheme ? '#111827' : '#ffffff';
+
     if (arusChartInstance && kasChartInstance) {
       arusChartInstance.data.datasets[0].data = pemasukanKasPerBulan;
+      arusChartInstance.data.datasets[0].borderColor = primaryAmber;
+      arusChartInstance.data.datasets[0].pointBackgroundColor = pointBg;
+      arusChartInstance.data.datasets[0].pointBorderColor = primaryAmber;
       arusChartInstance.data.datasets[1].data = pengeluaranKasPerBulan;
+      arusChartInstance.data.datasets[1].borderColor = secondaryTeal;
+      arusChartInstance.data.datasets[1].pointBackgroundColor = pointBg;
+      arusChartInstance.data.datasets[1].pointBorderColor = secondaryTeal;
+      arusChartInstance.options.plugins.legend.labels.color = tickColor;
+      arusChartInstance.options.scales.x.ticks.color = tickColor;
+      arusChartInstance.options.scales.y.ticks.color = tickColor;
+      arusChartInstance.options.scales.y.grid.color = gridColor;
       arusChartInstance.update('none');
 
       kasChartInstance.data.datasets[0].data = jumlahLunasPerBulan;
+      kasChartInstance.data.datasets[0].borderColor = primaryAmber;
+      kasChartInstance.data.datasets[0].pointBackgroundColor = primaryAmber;
+      kasChartInstance.options.scales.x.ticks.color = tickColor;
+      kasChartInstance.options.scales.y.ticks.color = tickColor;
+      kasChartInstance.options.scales.y.grid.color = gridColor;
       kasChartInstance.update('none');
       return;
     }
 
     const arusCtx = document.getElementById('arusKasChart').getContext('2d');
     const goldGradSoft = arusCtx.createLinearGradient(0, 0, 0, 220);
-    goldGradSoft.addColorStop(0, 'rgba(212, 175, 55, 0.28)');
-    goldGradSoft.addColorStop(1, 'rgba(212, 175, 55, 0.0)');
+    goldGradSoft.addColorStop(0, 'rgba(245, 158, 11, 0.34)');
+    goldGradSoft.addColorStop(1, 'rgba(245, 158, 11, 0.0)');
 
-    const blackGradSoft = arusCtx.createLinearGradient(0, 0, 0, 220);
-    blackGradSoft.addColorStop(0, 'rgba(17, 17, 20, 0.14)');
-    blackGradSoft.addColorStop(1, 'rgba(17, 17, 20, 0.0)');
+    const tealGradSoft = arusCtx.createLinearGradient(0, 0, 0, 220);
+    tealGradSoft.addColorStop(0, 'rgba(13, 148, 136, 0.22)');
+    tealGradSoft.addColorStop(1, 'rgba(13, 148, 136, 0.0)');
 
     arusChartInstance = new Chart(arusCtx, {
       type: 'line',
@@ -152,45 +174,47 @@ document.addEventListener('DOMContentLoaded', () => {
           {
             label: 'Pemasukan Kas (Rp)',
             data: pemasukanKasPerBulan,
-            borderColor: '#d4af37',
+            borderColor: primaryAmber,
             backgroundColor: goldGradSoft,
             borderWidth: 2.5,
-            tension: 0.4,
+            tension: 0.42,
             fill: true,
-            pointRadius: 3,
-            pointBackgroundColor: '#ffffff',
-            pointBorderColor: '#d4af37'
+            pointRadius: 3.5,
+            pointHoverRadius: 5,
+            pointBackgroundColor: pointBg,
+            pointBorderColor: primaryAmber
           },
           {
             label: 'Pengeluaran Kas (Rp)',
             data: pengeluaranKasPerBulan,
-            borderColor: '#111114',
-            backgroundColor: blackGradSoft,
-            borderWidth: 2,
-            tension: 0.4,
+            borderColor: secondaryTeal,
+            backgroundColor: tealGradSoft,
+            borderWidth: 2.2,
+            tension: 0.42,
             fill: true,
-            pointRadius: 3,
-            pointBackgroundColor: '#ffffff',
-            pointBorderColor: '#111114'
+            pointRadius: 3.5,
+            pointHoverRadius: 5,
+            pointBackgroundColor: pointBg,
+            pointBorderColor: secondaryTeal
           }
         ]
       },
       options: {
         responsive: true,
         plugins: {
-          legend: { position: 'top', labels: { boxWidth: 12, usePointStyle: true } }
+          legend: { position: 'top', labels: { boxWidth: 12, usePointStyle: true, color: tickColor } }
         },
         scales: {
-          x: { grid: { display: false } },
-          y: { beginAtZero: true, grid: { color: '#f1f1f4' } }
+          x: { grid: { display: false }, ticks: { color: tickColor } },
+          y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor } }
         }
       }
     });
 
     const kasCtx = document.getElementById('kasChart').getContext('2d');
     const goldAreaGrad = kasCtx.createLinearGradient(0, 0, 0, 220);
-    goldAreaGrad.addColorStop(0, 'rgba(234, 179, 8, 0.92)');
-    goldAreaGrad.addColorStop(1, 'rgba(212, 175, 55, 0.25)');
+    goldAreaGrad.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
+    goldAreaGrad.addColorStop(1, 'rgba(245, 158, 11, 0.03)');
 
     kasChartInstance = new Chart(kasCtx, {
       type: 'line',
@@ -199,13 +223,14 @@ document.addEventListener('DOMContentLoaded', () => {
         datasets: [{
           label: 'Rumah Lunas Kas',
           data: jumlahLunasPerBulan,
-          borderColor: '#b0881e',
+          borderColor: primaryAmber,
           backgroundColor: goldAreaGrad,
-          borderWidth: 2,
-          tension: 0.42,
+          borderWidth: 2.4,
+          tension: 0.44,
           fill: true,
-          pointRadius: 2.5,
-          pointBackgroundColor: '#111114'
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          pointBackgroundColor: primaryAmber
         }]
       },
       options: {
@@ -214,8 +239,8 @@ document.addEventListener('DOMContentLoaded', () => {
           legend: { display: false }
         },
         scales: {
-          x: { grid: { display: false } },
-          y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f1f1f4' } }
+          x: { grid: { display: false }, ticks: { color: tickColor } },
+          y: { beginAtZero: true, ticks: { stepSize: 1, color: tickColor }, grid: { color: gridColor } }
         }
       }
     });
@@ -231,4 +256,5 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     renderDashboard();
   });
+  window.addEventListener('theme:changed', renderDashboard);
 });
