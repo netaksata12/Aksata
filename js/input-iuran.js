@@ -411,7 +411,7 @@ iuranForm.addEventListener('submit', async (e) => {
   const needsMonthlyEligibility = chkKas.checked || chkSampah.checked || chkAgustusan.checked;
   if (needsMonthlyEligibility && eligibleMonths.length === 0 && !chkLainLain.checked) {
     const msg = `Tidak ada bulan wajib yang bisa disimpan karena periode tersebut sebelum tanggal masuk warga (${formatTanggalId(matchedEntryTarget.tanggalMasuk)}).`;
-    feedbackEl.style.color = '#b91c1c';
+    feedbackEl.style.color = 'var(--danger)';
     feedbackEl.textContent = msg;
     feedbackEl.style.display = 'block';
     if (typeof window.showToast === 'function') {
@@ -573,7 +573,7 @@ iuranForm.addEventListener('submit', async (e) => {
   if (agustusanChanged) await AppDB.saveTable('data_agustusan', dataAgustusan);
 
   if (savedLabels.length === 0 && skippedLabels.length > 0) {
-    feedbackEl.style.color = '#b91c1c';
+    feedbackEl.style.color = 'var(--danger)';
     feedbackEl.innerHTML = `Tidak disimpan: ${skippedLabels.map(escapeHtml).join('; ')}.`;
     feedbackEl.style.display = 'block';
     if (typeof window.showToast === 'function') {
@@ -593,9 +593,9 @@ iuranForm.addEventListener('submit', async (e) => {
     ? `${bulanAwalVal}–${bulanAkhirVal} ${tahunVal}`
     : `${bulanAwalVal} ${tahunVal}`;
   const skipNote = skippedLabels.length > 0
-    ? `<br><span style="color: #b45309;">Dilewati: ${skippedLabels.map(escapeHtml).join('; ')}</span>`
+    ? `<br><span style="color: var(--warning);">Dilewati: ${skippedLabels.map(escapeHtml).join('; ')}</span>`
     : '';
-  feedbackEl.style.color = '#166534';
+  feedbackEl.style.color = 'var(--success)';
   feedbackEl.innerHTML = `Berhasil menyimpan iuran ${escapeHtml(noRumahVal)} (${escapeHtml(namaVal)}) periode ${escapeHtml(rangeLabel)}: ${savedLabels.map(escapeHtml).join(', ')}. <a href="hasil.html" style="color: var(--gold-dark); text-decoration: underline;">Lihat Hasil Iuran</a>${skipNote}`;
   feedbackEl.style.display = 'block';
   if (typeof window.showToast === 'function') {
@@ -606,12 +606,16 @@ iuranForm.addEventListener('submit', async (e) => {
 applyWargaIuranPreferences('');
 initWargaAutofill();
 const noRumahField = document.getElementById('noRumah');
+const namaWargaField = document.getElementById('namaWarga');
 const pilihWargaField = document.getElementById('pilihWarga');
 if (pilihWargaField) {
   pilihWargaField.addEventListener('change', () => applyWargaIuranPreferences(noRumahField.value));
 }
 if (noRumahField) {
   noRumahField.addEventListener('input', () => applyWargaIuranPreferences(noRumahField.value));
+}
+if (namaWargaField) {
+  namaWargaField.addEventListener('input', () => applyWargaIuranPreferences(noRumahField ? noRumahField.value : ''));
 }
 tahunInput.addEventListener('input', () => applyWargaIuranPreferences(noRumahField ? noRumahField.value : ''));
 tahunInput.addEventListener('change', () => applyWargaIuranPreferences(noRumahField ? noRumahField.value : ''));

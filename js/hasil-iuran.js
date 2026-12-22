@@ -339,8 +339,9 @@ function renderTunggakanIndividu(tahunDipilih, cachedArrears = null) {
   const rowsHtml = tersaring.map((row) => {
     const totalClass = row.totalTunggakan > 0 ? 'text-danger' : 'text-success';
     const totalText = row.totalTunggakan > 0 ? formatRupiah(row.totalTunggakan) : 'Lunas (Rp 0)';
+    const safeOwnerKey = encodeURIComponent(row.ownerKey).replace(/'/g, '%27');
     const detailCell = isSemuaMode
-      ? `<td class="no-print"><button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${encodeURIComponent(row.ownerKey)}')">Detail</button></td>`
+      ? `<td class="no-print"><button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${safeOwnerKey}')">Detail</button></td>`
       : '';
 
     return `
@@ -593,8 +594,9 @@ function renderHasilTableOnly(incomes, bulanDipilih, tahunDipilih) {
     const badgeClass = item.status === 'Belum' ? 'badge-belum' : 'badge-lunas';
     const nominalText = item.status === 'Belum' ? formatRupiah(0) : formatRupiah(item.nominal);
     const tglText = item.tanggal ? formatTanggalId(item.tanggal) : '-';
+    const safeItemOwnerKey = encodeURIComponent(getOwnerOrHouseKey(item)).replace(/'/g, '%27');
     const detailBtn = activeJenis === 'semua'
-      ? `<button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${encodeURIComponent(getOwnerOrHouseKey(item))}', '${escapeHtml(item.tahun)}')">Detail</button> `
+      ? `<button type="button" class="btn btn-detail" onclick="bukaDetailIndividu('${safeItemOwnerKey}', '${escapeHtml(item.tahun)}')">Detail</button> `
       : '';
 
     return `

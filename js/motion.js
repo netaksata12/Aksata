@@ -1,10 +1,7 @@
 (function () {
   const THEME_KEY = 'app_theme';
-  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const savedTheme = localStorage.getItem(THEME_KEY);
-  const initialTheme = savedTheme === 'dark' || savedTheme === 'light'
-    ? savedTheme
-    : (prefersDark ? 'light' : 'light');
+  const initialTheme = savedTheme === 'dark' ? 'dark' : 'light';
 
   document.documentElement.setAttribute('data-theme', initialTheme);
 
@@ -122,6 +119,9 @@
 
       container._moveSlider = moveSlider;
       requestAnimationFrame(moveSlider);
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => requestAnimationFrame(moveSlider));
+      }
       window.addEventListener('resize', moveSlider);
 
       container.querySelectorAll('.tab-pill').forEach((pill) => {
@@ -174,12 +174,18 @@
       return sign * digits;
     }
 
-    function runCountUp(el, fromVal, toVal) {
+    function runCountUp(el, obs, fromVal, toVal) {
       const existingRaf = animFrames.get(el);
       if (existingRaf) cancelAnimationFrame(existingRaf);
 
       const duration = 420;
       const start = performance.now();
+
+      const setSafeText = (txt) => {
+        obs.disconnect();
+        el.textContent = txt;
+        obs.observe(el, { childList: true, characterData: true, subtree: true });
+      };
 
       const step = (now) => {
         const elapsed = now - start;
@@ -188,17 +194,13 @@
         const eased = 1 - Math.pow(1 - progress, 3);
         const current = Math.round(fromVal + (toVal - fromVal) * eased);
         const prefix = current < 0 ? '-' : '';
-        el.dataset.animating = '1';
-        el.textContent = `${prefix}Rp ${formatter.format(Math.abs(current))}`;
-        delete el.dataset.animating;
+        setSafeText(`${prefix}Rp ${formatter.format(Math.abs(current))}`);
 
         if (progress < 1) {
           animFrames.set(el, requestAnimationFrame(step));
         } else {
           const finalPrefix = toVal < 0 ? '-' : '';
-          el.dataset.animating = '1';
-          el.textContent = `${finalPrefix}Rp ${formatter.format(Math.abs(toVal))}`;
-          delete el.dataset.animating;
+          setSafeText(`${finalPrefix}Rp ${formatter.format(Math.abs(toVal))}`);
           lastValues.set(el, toVal);
           animFrames.delete(el);
         }
@@ -215,13 +217,12 @@
       lastValues.set(el, initVal === null ? 0 : initVal);
 
       const obs = new MutationObserver(() => {
-        if (el.dataset.animating === '1') return;
         const nextVal = parseRupiahText(el.textContent);
         if (nextVal === null) return;
         const prevVal = lastValues.has(el) ? lastValues.get(el) : 0;
         if (prevVal === nextVal) return;
         lastValues.set(el, nextVal);
-        runCountUp(el, prevVal, nextVal);
+        runCountUp(el, obs, prevVal, nextVal);
       });
 
       obs.observe(el, { childList: true, characterData: true, subtree: true });

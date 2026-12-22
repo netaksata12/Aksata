@@ -132,6 +132,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const tickColor = isDarkTheme ? '#94a3b8' : '#64748b';
     const pointBg = isDarkTheme ? '#111827' : '#ffffff';
 
+    if (typeof Chart === 'undefined') return;
+
     if (arusChartInstance && kasChartInstance) {
       arusChartInstance.data.datasets[0].data = pemasukanKasPerBulan;
       arusChartInstance.data.datasets[0].borderColor = primaryAmber;

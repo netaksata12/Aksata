@@ -497,7 +497,7 @@ function buildIuranLookupMaps(datasets) {
 
   function put(map, item, tahun, bulan) {
     const owner = normalizeOwnerName(item && item.nama);
-    const rumah = String((item && item.noRumah) || '').trim().toLowerCase();
+    const rumahRaw = String((item && item.noRumah) || '');
     const putOne = (idKey) => {
       const k = `${idKey}|${tahun}|${bulan}`;
       const prev = map.get(k);
@@ -506,7 +506,10 @@ function buildIuranLookupMaps(datasets) {
       }
     };
     if (owner) putOne(`owner:${owner}`);
-    if (rumah) putOne(`house:${rumah}`);
+    rumahRaw.split(',').forEach((part) => {
+      const rumah = part.trim().toLowerCase();
+      if (rumah) putOne(`house:${rumah}`);
+    });
   }
 
   dataKas.forEach((i) => {
